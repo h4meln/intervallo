@@ -207,19 +207,20 @@ export function intervalPage(p, room, persist, nextForm) {
   function normalize() {
     p.Sequence.forEach((s, i) => {
       if (!s.Seconds && (p.AutoResume || i < p.Sequence.length - 1))
-        s.Seconds = 5;
+        s.Seconds = s.NaturalSeconds || 5;
     });
   }
-  function move(from, to) {
+  function move(from, to, keyboard) {
     if (busy) return;
     try {
       if (moveSegment(p, from, to))
         notice("Il contenuto spostato dall’attesa ora dura 5 secondi.");
       draw();
-      $("#wizard-form")
-        .querySelectorAll("[data-order]")
-        [to]?.querySelector(".drag-grip")
-        ?.focus({ preventScroll: true });
+      if (keyboard)
+        $("#wizard-form")
+          .querySelectorAll("[data-order]")
+          [to]?.querySelector(".drag-grip")
+          ?.focus({ preventScroll: true });
     } catch (e) {
       notice(e.message, true);
     }
@@ -248,11 +249,6 @@ export function intervalPage(p, room, persist, nextForm) {
       form.inert = false;
     }
   }
-  function manualHint(seconds) {
-    return seconds
-      ? "Al termine potrai premere «Riprendi film»."
-      : "«Riprendi film» è disponibile appena compare il contenuto.";
-  }
   function draw() {
     visibleClips.disconnect();
     drawGroup(leadHost, p.LeadIn, true);
@@ -274,7 +270,7 @@ export function intervalPage(p, room, persist, nextForm) {
       article.dataset.order = "";
       article.innerHTML = `<button type="button" class="select-content" aria-label="Sostituisci contenuto ${i + 1}">${video ? icon("film") : '<img alt="">'}<b aria-hidden="true">${icon("plus")}</b></button>
         <div class="item-info"><small>${i + 1} di ${items.length} · ${title}</small><h3>${fileName(s.Design?.Title || baseName(s.File))}</h3>
-        <small>${video ? "La clip si ripete per il tempo impostato." : "L’immagine resta sullo schermo."}</small><fieldset><legend>Tempo in sala</legend><div class="time-fields"></div></fieldset></div>
+        <small>${last && !p.AutoResume ? (video ? "La clip si ripete fino al comando di ripresa." : "Il cartello resta in sala fino al comando di ripresa.") : video ? "La clip si ripete per il tempo impostato." : "L’immagine resta sullo schermo."}</small><fieldset><legend>Tempo in sala</legend><div class="time-fields"></div></fieldset></div>
         <div class="item-order">${grip("elemento " + (i + 1))}<button type="button" class="remove" aria-label="Rimuovi elemento ${i + 1}" title="Rimuovi elemento">${icon("trash")}</button></div>`;
       container.append(article);
       if (!video) preview(article.querySelector("img"), s.File);
@@ -289,15 +285,21 @@ export function intervalPage(p, room, persist, nextForm) {
         draw();
         (before ? $("#add-lead") : add).focus();
       };
+      if (last && !p.AutoResume) {
+        article.querySelector("fieldset").remove();
+        continue;
+      }
       const fields = article.querySelector(".time-fields");
       timeFields(fields, s.Seconds, false, "Elemento " + (i + 1), (n) => {
         s.Seconds = n;
-        if (fields.nextElementSibling?.classList.contains("manual-hint")) {
-          fields.nextElementSibling.textContent = manualHint(n);
-          article.querySelector(".item-manual input").checked = n > 0;
-        }
         persist();
       });
+      if (last) {
+        const hint = document.createElement("small");
+        hint.className = "resume-hint";
+        hint.textContent = "Al termine il film riprende automaticamente.";
+        fields.after(hint);
+      }
       if (video) {
         const reset = document.createElement("button");
         reset.type = "button";
@@ -325,33 +327,6 @@ export function intervalPage(p, room, persist, nextForm) {
           }
         };
         article.querySelector(".item-info").append(reset);
-      }
-      if (last && !p.AutoResume) {
-        article.querySelector("legend").textContent = "Ripresa dal telecomando";
-        const wait = document.createElement("label");
-        wait.className = "item-manual";
-        const toggle = document.createElement("input");
-        toggle.type = "checkbox";
-        toggle.checked = s.Seconds > 0;
-        toggle.setAttribute("role", "switch");
-        const track = document.createElement("span");
-        track.className = "switch-track";
-        track.setAttribute("aria-hidden", "true");
-        wait.append(toggle, track, "Attendi un tempo minimo");
-        fields.before(wait);
-        fields.hidden = !toggle.checked;
-        const hint = document.createElement("small");
-        hint.className = "manual-hint";
-        hint.textContent = manualHint(s.Seconds);
-        fields.onfocusout = (event) => {
-          if (!s.Seconds && !fields.contains(event.relatedTarget))
-            fields.hidden = true;
-        };
-        fields.after(hint);
-        toggle.onchange = () => {
-          s.Seconds = toggle.checked ? s.NaturalSeconds || 5 : 0;
-          draw();
-        };
       }
     }
   }

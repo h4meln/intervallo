@@ -1,0 +1,387 @@
+dialog:has(.scene-deck) {
+  width: min(920px, calc(100% - 24px));
+  max-height: 95dvh;
+  padding: clamp(14px, 2.1vw, 25px);
+  overscroll-behavior: contain;
+}
+dialog:has(.scene-deck) .dialog-head {
+  margin: 0 0 12px;
+}
+dialog:has(.scene-deck) .dialog-head h2 {
+  margin: 0;
+  font:
+    500 clamp(23px, 3vw, 34px) / 1.1 Georgia,
+    serif;
+  letter-spacing: -0.03em;
+}
+.scene-deck {
+  --screen: #101817;
+  --control: #20312e;
+  --mark: #ffd29b;
+  background: var(--screen);
+  color: #f6faf3;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #293c36;
+}
+.scene-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  color: #c5d2c9;
+  font-size: 12px;
+  background: #1a2522;
+  line-height: 1.35;
+}
+.scene-source .icon {
+  width: 15px;
+  height: 15px;
+}
+.scene-screen {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: #080c0b;
+}
+.scene-screen video {
+  width: 100%;
+  height: clamp(140px, 40dvh, 460px);
+  display: block;
+  object-fit: contain;
+  cursor: pointer;
+}
+#audition-state {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: #1b201b;
+  background: var(--mark);
+}
+.edit-console {
+  padding: 10px clamp(12px, 2vw, 20px) 12px;
+  background: linear-gradient(180deg, #1d2b27, #131e1a);
+}
+.scene-readout,
+.clock-pair,
+.scene-navigation,
+.scale-choice,
+.cut-controls,
+.nudge-group,
+.scene-commit {
+  display: flex;
+  align-items: center;
+}
+.scene-readout {
+  gap: 12px;
+}
+.scene-readout button,
+.scene-navigation button,
+#time-jump button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  border: 0;
+  border-radius: 7px;
+  color: inherit;
+  background: transparent;
+}
+.scene-readout .scene-play {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  color: #162721;
+  background: var(--mark);
+  border-radius: 50%;
+}
+.scene-readout .scene-play .icon {
+  width: 19px;
+  height: 19px;
+}
+.clock-pair {
+  gap: 6px;
+  font:
+    500 clamp(12px, 1.7vw, 15px) / 1.1 Consolas,
+    monospace;
+  font-variant-numeric: tabular-nums;
+  color: #afc3b9;
+}
+.clock-pair #time-entry {
+  padding: 7px 3px;
+  color: #fff4df;
+  font: inherit;
+}
+#scene-time {
+  font:
+    600 clamp(17px, 2.8vw, 25px) / 1.15 Consolas,
+    monospace;
+  letter-spacing: -0.035em;
+  color: inherit;
+}
+#time-entry .icon {
+  width: 13px;
+  height: 13px;
+  color: #b9cbbf;
+}
+.scene-readout .scene-sound {
+  margin-left: auto;
+  width: 38px;
+  height: 38px;
+  background: #2c3c35;
+  border: 1px solid #405249;
+}
+.scene-deck button:focus-visible,
+.scene-deck input:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
+}
+#time-jump {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  border: 1px solid #52645a;
+  background: #26352e;
+  border-radius: 9px;
+  padding: 8px 12px;
+  margin: 6px 0;
+}
+#time-jump label {
+  margin: 0;
+  font-size: 13px;
+  color: white;
+}
+#time-jump label small {
+  display: block;
+  color: #cad7cc;
+  font:
+    11px Consolas,
+    monospace;
+}
+#time-jump > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#time-jump input {
+  padding: 6px 8px;
+  width: 13ch;
+  min-height: 32px;
+  background: #111b17;
+  color: white;
+  font:
+    16px Consolas,
+    monospace;
+  border: 1px solid #778d7f;
+}
+#time-jump button {
+  min-width: 32px;
+  min-height: 32px;
+  border: 1px solid #72857a;
+}
+#jump-error:not(:empty) {
+  width: 100%;
+  color: #ffd29b;
+}
+.scrub-area {
+  margin-top: 5px;
+}
+#scene-scrub {
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0;
+  margin: 0;
+  display: block;
+  border: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+#scene-scrub::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 3px;
+  background: linear-gradient(
+    to right,
+    var(--mark) var(--played, 0%),
+    #51645b var(--played, 0%)
+  );
+}
+#scene-scrub::-moz-range-track {
+  height: 5px;
+  border-radius: 3px;
+  background: #51645b;
+}
+#scene-scrub::-moz-range-progress {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--mark);
+}
+#scene-scrub::-webkit-slider-thumb {
+  appearance: none;
+  height: 20px;
+  width: 10px;
+  border: 2px solid #fff4e3;
+  background: #f2b873;
+  border-radius: 4px;
+  margin-top: -7px;
+}
+#scene-scrub::-moz-range-thumb {
+  height: 16px;
+  width: 7px;
+  border: 2px solid #fff4e3;
+  background: #f2b873;
+  border-radius: 4px;
+}
+#scene-ruler {
+  display: flex;
+  justify-content: space-between;
+  color: #c1d1c5;
+  font:
+    11px/1.2 Consolas,
+    monospace;
+  font-variant-numeric: tabular-nums;
+}
+#scene-ruler span:before {
+  content: "";
+  display: block;
+  width: 1px;
+  height: 4px;
+  margin: 0 auto 3px;
+  background: #718679;
+}
+#scene-ruler span:first-child:before {
+  margin-left: 2px;
+}
+#scene-ruler span:last-child:before {
+  margin-right: 2px;
+}
+.scene-navigation {
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+.scale-choice {
+  padding: 3px;
+  gap: 3px;
+  background: #0d1712;
+  border: 1px solid #394b40;
+  border-radius: 9px;
+}
+.scene-navigation button {
+  padding: 6px 10px;
+  min-height: 30px;
+  font-size: 13px;
+}
+.scene-navigation button[aria-pressed="true"] {
+  background: #354a3e;
+  color: #ffe1b9;
+}
+.scene-navigation .scene-mid {
+  color: #dae6da;
+}
+.scene-navigation .icon {
+  width: 14px;
+  height: 14px;
+}
+.cut-controls {
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 0 12px;
+}
+.cut-label {
+  display: block;
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.nudge-group {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.nudge-group button {
+  min-height: 38px;
+  padding: 5px clamp(7px, 1.35vw, 15px);
+  border: 0;
+  border-right: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--paper);
+  font:
+    600 13px Consolas,
+    monospace;
+}
+.nudge-group button:last-child {
+  border-right: 0;
+}
+.nudge-group button:hover,
+.nudge-group button:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+#audition {
+  align-self: flex-end;
+}
+#audition[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+#preview-status:empty {
+  display: none;
+}
+.scene-commit {
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+@media (max-width: 600px) {
+  dialog:has(.scene-deck) {
+    width: calc(100% - 12px);
+    padding: 12px;
+  }
+  .scene-screen video {
+    height: auto;
+    aspect-ratio: 16/9;
+    max-height: 37dvh;
+  }
+  .scene-source {
+    padding: 7px 10px;
+  }
+  .edit-console {
+    padding-inline: 10px;
+  }
+  .scene-navigation button {
+    font-size: 12px;
+    padding: 5px 7px;
+  }
+  .scene-commit button {
+    width: 100%;
+  }
+  .scene-readout {
+    gap: 7px;
+  }
+  .cut-controls {
+    gap: 10px;
+  }
+  .scene-navigation .scene-mid .icon {
+    display: none;
+  }
+}
+@media (max-height: 600px) and (min-width: 601px) {
+  .scene-screen video {
+    height: 30dvh;
+  }
+  .edit-console {
+    padding-block: 5px;
+  }
+  .cut-controls {
+    padding: 7px 0;
+  }
+}

@@ -353,7 +353,7 @@ p strong {
   isolation: isolate;
   position: relative;
   overflow: hidden;
-  background: #142421 url(/static/sala.jpg) center 62% / cover;
+  background: #142421 url(/static/sala.webp) center 62% / cover;
   border-radius: 17px;
   min-height: 300px;
   padding: clamp(24px, 3.8vw, 52px);
@@ -1236,7 +1236,7 @@ dialog::backdrop {
 
 .cover-preview {
   height: clamp(150px, 20vw, 240px);
-  background: #152a24 url(/static/sala.jpg) center 62% / cover;
+  background: #152a24 url(/static/sala.webp) center 62% / cover;
   border-radius: 9px;
   margin: 12px 0;
 }

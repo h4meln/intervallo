@@ -5,7 +5,7 @@ export function picture(element, key) {
     element.style.removeProperty("background-image");
     return;
   }
-  const path = "/api/studio/image?path=" + encodeURIComponent(key);
-  element.style.backgroundImage =
-    'url("' + path + '"), url("/static/sala.jpg")';
+  const path =
+    "/api/studio/image?" + new URLSearchParams({ size: "cover", path: key });
+  element.style.backgroundImage = 'url("' + path + '")';
 }

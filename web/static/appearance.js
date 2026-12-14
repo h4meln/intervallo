@@ -7,13 +7,22 @@ boot((data) => {
     a.RoomIcon = event.target.value;
     appearance(a);
   };
-  for (const key of ["Room", "Theme", "Accent", "Density"]) {
-    const field = $("#" + key.toLowerCase());
-    field.value = a[key];
-    field.oninput = () => {
-      a[key] = field.value;
-      appearance(a);
-    };
+  $("#room").value = a.Room;
+  $("#room").oninput = (e) => {
+    a.Room = e.target.value;
+    appearance(a);
+  };
+  for (const key of ["Theme", "Accent", "Density"]) {
+    const name = key.toLowerCase();
+    for (const input of document.querySelectorAll(
+      'input[name="' + name + '"]',
+    )) {
+      input.checked = input.value === a[key];
+      input.onchange = () => {
+        a[key] = input.value;
+        appearance(a);
+      };
+    }
   }
   $("#appearance").onsubmit = (e) => {
     e.preventDefault();

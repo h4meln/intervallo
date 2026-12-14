@@ -106,7 +106,11 @@ export function previewFrames(url, length, stamp) {
       0,
       Math.min(
         length - 0.001,
-        Math.round(((x / rect.width) * length) / interval) * interval,
+        Math.round(
+          (Number(scrub.min) +
+            (x / rect.width) * (Number(scrub.max) - Number(scrub.min))) /
+            interval,
+        ) * interval,
       ),
     );
     paint();
@@ -124,6 +128,7 @@ export function previewFrames(url, length, stamp) {
   return {
     nearest,
     wake,
+    hide: () => scrub.onpointerleave(),
     close() {
       closed = true;
       clearTimeout(timer);

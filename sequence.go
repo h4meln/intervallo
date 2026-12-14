@@ -68,7 +68,11 @@ func (app *App) showSegment(i int) error {
 		app.deadline = time.Time{}
 		return nil
 	}
-	return app.playItem("segment", i, p.Sequence[i], app.resumeMS/1000)
+	item := p.Sequence[i]
+	if i == len(p.Sequence)-1 && !p.AutoResume {
+		item.Seconds = 0
+	}
+	return app.playItem("segment", i, item, app.resumeMS/1000)
 }
 
 func (app *App) leadIn(i int) error {

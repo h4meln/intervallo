@@ -39,9 +39,9 @@ boot(async (data, access) => {
       action(e.currentTarget, async () => {
         if (
           !(await confirmAction(
-            "Chiudere la regia?",
+            "Spegnere il server della sala?",
             "I dispositivi collegati verranno disconnessi. Per riaprire la regia potrai avviare di nuovo Intervallo.",
-            "Chiudi regia",
+            "Spegni",
             "power",
           ))
         )

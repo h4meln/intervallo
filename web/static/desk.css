@@ -146,7 +146,7 @@
 .sequence-item {
   position: relative;
   grid-template-columns: clamp(94px, 21%, 195px) minmax(0, 1fr);
-  padding: 38px 48px 20px 16px;
+  padding: 20px 62px 20px 16px;
 }
 .sequence-item .item-order {
   display: contents;
@@ -342,6 +342,274 @@
     height: auto;
   }
 }
+.remote-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+#retry-action:empty {
+  display: none;
+}
+#commands.launch-controls:has(> :only-child) {
+  grid-template-columns: max-content;
+}
+@media (max-width: 720px) {
+  .remote-page-actions {
+    justify-content: flex-start;
+  }
+  .remote-page-actions .button {
+    padding-inline: 10px;
+    min-height: 40px;
+  }
+}
+#commands.launch-controls {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  justify-content: center;
+  align-items: center;
+  gap: clamp(14px, 4vw, 36px);
+  padding: 8px 0 12px;
+}
+.launch-controls .button[data-command] {
+  flex-direction: column;
+  justify-content: center;
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  gap: 4px;
+  padding: 8px;
+  font-size: 12px;
+  line-height: 1.18;
+}
+.launch-controls .button[data-command="start"] {
+  width: clamp(112px, 27vw, 140px);
+  height: clamp(112px, 27vw, 140px);
+  font-size: 16px;
+  gap: 7px;
+  background: var(--accent);
+  color: var(--on);
+  border: 1px solid var(--accent);
+  box-shadow:
+    inset 0 0 0 3px var(--accent),
+    inset 0 0 0 4px color-mix(in srgb, var(--on) 24%, var(--accent)),
+    0 4px 12px #17231d1a;
+}
+.launch-controls [data-command="start"] .icon {
+  width: 27px;
+  height: 27px;
+}
+.launch-controls .button span {
+  max-width: 9ch;
+}
+.launch-controls .button[data-command="test"] {
+  color: var(--muted);
+  background: var(--rail);
+  border: 1px solid var(--line);
+}
+.launch-controls .button[data-command]:hover {
+  filter: brightness(0.96);
+}
+.look-panel .look-group {
+  min-width: 0;
+  padding: 0;
+  margin: 22px 0 0;
+  border: 0;
+}
+.look-group legend {
+  padding: 0;
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.look-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.accent-group .look-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.look-options .look-option {
+  display: block;
+  position: relative;
+  margin: 0;
+  cursor: pointer;
+  min-width: 0;
+}
+.look-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  padding: 0;
+  margin: 0;
+}
+.look-tile {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: 11px;
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 14px 32px 14px 13px;
+  color: var(--ink);
+  background: var(--paper);
+}
+.look-option:hover .look-tile {
+  border-color: var(--muted);
+}
+.look-option input:checked + .look-tile {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.look-option input:focus-visible + .look-tile {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.look-copy {
+  min-width: 0;
+  display: grid;
+}
+.look-copy strong {
+  font-size: 14px;
+  line-height: 1.3;
+}
+.look-copy small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.look-check {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 16px;
+  height: 16px;
+  color: var(--on);
+  background: var(--accent);
+  border-radius: 50%;
+  visibility: hidden;
+}
+.look-check .icon {
+  width: 12px;
+  height: 12px;
+}
+.look-option input:checked + .look-tile .look-check {
+  visibility: visible;
+}
+.theme-sample,
+.density-sample {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 40px;
+  border-radius: 6px;
+  border: 1px solid #6c756548;
+}
+.theme-sample {
+  display: grid;
+  grid-template: 7px 1fr / 9px 1fr;
+  gap: 4px;
+  padding: 4px;
+  background: var(--sample-bg);
+}
+.sample-carta {
+  --sample-bg: #fbf8ef;
+  --sample-rail: #d3d5bf;
+  --sample-head: #aa8167;
+  --sample-panel: #e8e4d7;
+}
+.sample-notte {
+  --sample-bg: #202a24;
+  --sample-rail: #516658;
+  --sample-head: #cbab83;
+  --sample-panel: #394c41;
+}
+.theme-sample i {
+  grid-row: span 2;
+  background: var(--sample-rail);
+  border-radius: 2px;
+}
+.theme-sample b {
+  background: var(--sample-head);
+  border-radius: 2px;
+}
+.theme-sample em {
+  background: var(--sample-panel);
+  border-radius: 2px;
+}
+.color-sample {
+  width: 27px;
+  height: 27px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--swatch);
+  border: 3px solid var(--paper);
+  box-shadow: 0 0 0 1px var(--swatch);
+}
+.sample-terracotta {
+  --swatch: #963f2e;
+}
+.sample-petrolio {
+  --swatch: #185e59;
+}
+.sample-indaco {
+  --swatch: #4e4b83;
+}
+.density-sample {
+  display: flex;
+  flex-direction: column;
+  padding: 5px;
+  background: var(--paper);
+  overflow: hidden;
+}
+.density-sample i {
+  flex: none;
+  height: 6px;
+  background: var(--accent);
+  opacity: 0.62;
+  border-radius: 2px;
+}
+.sample-ampia {
+  gap: 5px;
+}
+.sample-compatta {
+  gap: 2px;
+}
+@media (max-width: 720px) {
+  .look-tile {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    padding: 12px;
+    gap: 9px;
+  }
+  .theme-sample,
+  .density-sample {
+    flex-basis: 40px;
+  }
+  .accent-group .look-tile {
+    padding: 11px 6px;
+    align-items: center;
+  }
+  .accent-group .look-copy strong {
+    font-size: 13px;
+  }
+}
+@media (max-width: 380px) {
+  .look-options {
+    gap: 6px;
+  }
+  .look-check {
+    top: 5px;
+    right: 5px;
+  }
+}
 /* Show covers and at-a-glance route cards. */
 .hero-link {
   justify-content: space-between;
@@ -385,7 +653,7 @@
 .archive-cover {
   aspect-ratio: 3.3/1;
   margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 16px;
-  background: #19332a url("/static/sala.jpg") center/cover;
+  background: #19332a url("/static/sala.webp") center/cover;
 }
 .open-project {
   font: inherit;
@@ -493,12 +761,12 @@ file-name[overflowing] > span {
 .sequence-item .item-order .drag-grip {
   display: grid;
   place-items: center;
-  inset: 3px 0 auto;
-  margin: 0 auto;
-  transform: none;
+  inset: 50% 7px auto auto;
+  margin: 0;
+  transform: translateY(-50%);
   padding: 0;
-  width: 54px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   background: var(--soft);
   border: 0;
   border-radius: 12px;
@@ -507,53 +775,10 @@ file-name[overflowing] > span {
   display: block;
   margin: 0;
 }
-.item-manual {
-  position: relative;
-  display: inline-flex !important;
-  flex-direction: row;
-  align-items: center;
-  min-height: 42px;
-  padding: 5px 10px;
-  gap: 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--rail);
-  color: var(--ink);
-  cursor: pointer;
-}
-.item-manual input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-}
-.switch-track {
-  width: 34px;
-  height: 20px;
-  flex: none;
-  border-radius: 14px;
-  background: var(--muted);
-  padding: 3px;
-}
-.switch-track::after {
-  content: "";
+.resume-hint {
   display: block;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: white;
-  transition: transform 0.16s;
-}
-.item-manual input:checked + .switch-track {
-  background: var(--accent);
-}
-.item-manual input:checked + .switch-track::after {
-  transform: translateX(14px);
-  background: var(--on);
-}
-.item-manual:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  margin-top: 8px;
+  color: var(--muted);
 }
 .reset-length {
   font-size: 12px;
@@ -601,8 +826,8 @@ file-name[overflowing] > span {
 .station-service {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
+  align-items: stretch;
+  text-align: left;
 }
 .station-service .setting-title {
   margin-bottom: 0;
@@ -618,6 +843,7 @@ file-name[overflowing] > span {
   height: 112px;
   flex: none;
   padding: 10px;
+  align-self: center;
   margin: 12px auto;
   color: var(--accent);
   border: 2px solid var(--accent);
@@ -722,7 +948,7 @@ file-name[overflowing] > span {
   .sequence-item {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
-    padding: 38px 12px 44px;
+    padding: 18px 58px 25px 12px;
   }
   .sequence-item .select-content {
     width: min(100%, 165px);

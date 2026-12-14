@@ -248,100 +248,6 @@
   display: block;
   padding: 7px 10px;
 }
-dialog:has(.scene-deck) {
-  width: min(800px, calc(100% - 24px));
-}
-.scene-deck {
-  overflow: hidden;
-  border-radius: 10px;
-  background: #141d18;
-  color: #fff;
-}
-.scene-screen {
-  position: relative;
-  display: grid;
-  place-items: center;
-  background: #090e0b;
-}
-.scene-screen video {
-  width: 100%;
-  height: auto;
-  max-height: 44dvh;
-  aspect-ratio: 16/9;
-  object-fit: contain;
-  display: block;
-}
-#scene-time {
-  position: absolute;
-  right: 9px;
-  bottom: 8px;
-  padding: 2px 7px;
-  background: #09120de3;
-  border-radius: 4px;
-  color: #fff;
-  font:
-    600 0.85rem/1.5 Consolas,
-    monospace;
-}
-.scene-transport {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px;
-}
-.scene-transport .button {
-  background: #25352b;
-  border-color: #516456;
-  color: white;
-  font-size: 0.82rem;
-  padding: 5px 9px;
-}
-#scene-scrub {
-  flex: 1;
-  min-width: 35px;
-  appearance: none;
-  height: 22px;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  accent-color: var(--accent);
-}
-#scene-scrub::-webkit-slider-runnable-track {
-  height: 5px;
-  border-radius: 5px;
-  background: #9baea0;
-}
-#scene-scrub::-moz-range-track {
-  height: 5px;
-  border-radius: 5px;
-  background: #9baea0;
-}
-#scene-scrub::-webkit-slider-thumb {
-  appearance: none;
-  border: 2px solid white;
-  background: #9b513e;
-  border-radius: 50%;
-  width: 17px;
-  height: 17px;
-  margin-top: -6px;
-}
-#scene-scrub::-moz-range-thumb {
-  border: 2px solid white;
-  background: #9b513e;
-  border-radius: 50%;
-  width: 14px;
-  height: 14px;
-}
-.scene-tools {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 7px;
-  flex-wrap: wrap;
-}
-.scene-tools .actions {
-  margin: 0;
-}
 .advanced {
   margin-top: 14px;
 }
@@ -554,16 +460,6 @@ select {
 .select-menu [aria-selected="true"] {
   font-weight: 700;
   color: var(--accent);
-}
-.item-manual {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 0.86rem;
-}
-.item-manual + .time-fields {
-  margin-top: 5px;
 }
 .scrub-area {
   position: relative;

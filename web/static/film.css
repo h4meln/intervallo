@@ -37,7 +37,7 @@
 .film-source {
   border-radius: 16px;
   overflow: hidden;
-  background: #142522 url("/static/sala.jpg") center 48% / cover no-repeat;
+  background: #142522 url("/static/sala.webp") center 48% / cover no-repeat;
   color: #fff9f0;
 }
 .film-source-copy {

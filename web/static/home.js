@@ -62,7 +62,7 @@ boot((initial, access) => {
     widgets.innerHTML = tiles(data, access, { grip });
     const list = widgets.querySelector("[data-widget=sequence] .rundown");
     if (list && !playing && list.querySelector(".drag-grip")) {
-      reorderList(list, "[data-order]", async (from, to) => {
+      reorderList(list, "[data-order]", async (from, to, keyboard) => {
         if (saving) return;
         saving = true;
         list.inert = true;
@@ -89,10 +89,11 @@ boot((initial, access) => {
         try {
           previous = "";
           render(await api("status"));
-          widgets
-            .querySelectorAll("[data-order]")
-            [to]?.querySelector(".drag-grip")
-            ?.focus({ preventScroll: true });
+          if (keyboard)
+            widgets
+              .querySelectorAll("[data-order]")
+              [to]?.querySelector(".drag-grip")
+              ?.focus({ preventScroll: true });
         } catch (e) {
           notice(e.message, true);
         }

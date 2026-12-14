@@ -50,7 +50,6 @@ export function reorderList(list, rowSelector, move) {
     const row = handle.closest(rowSelector);
     if (!row) return;
     e.preventDefault();
-    handle.focus({ preventScroll: true });
     drag = { row, over: row, id: e.pointerId, x: e.clientX, y: e.clientY };
     list.setPointerCapture(e.pointerId);
     row.classList.add("drag-source");
@@ -82,6 +81,6 @@ export function reorderList(list, rowSelector, move) {
     const items = rows(),
       from = items.indexOf(e.target.closest(rowSelector));
     const to = from + (e.key === "ArrowUp" ? -1 : 1);
-    if (from >= 0 && items[to]) move(from, to);
+    if (from >= 0 && items[to]) move(from, to, true);
   };
 }

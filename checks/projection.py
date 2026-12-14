@@ -154,6 +154,14 @@ try:
     wait("second",position=10)
     control("stop")
     assert api("status")["state"]["Phase"]=="idle"
+    status=api("status")
+    project["AutoResume"]=False
+    project["Sequence"][-1]["Seconds"]=120
+    api("studio/save",{"Project":project,"Base":status["revision"]})
+    control("test");wait("holding",15)
+    assert api("status")["state"]["Remaining"]==0
+    control("resume");wait("second");control("stop")
+    print("Ripresa manuale immediata verificata con una durata salvata di 120 secondi.")
     print("Scaletta automatica riordinata, pausa e salti della seconda parte OK.")
 finally:
     child.terminate();child.wait()

@@ -49,6 +49,7 @@ type State struct {
 	Position, Remaining int
 }
 type App struct {
+	covers           coverCache
 	onRoomIconChange func()
 	quit             chan struct{}
 	resumeMS         int

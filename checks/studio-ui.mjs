@@ -490,6 +490,53 @@ try {
       "window.expectedCut=Math.round(document.querySelector('#film-preview').duration*500)",
     );
 
+    await click("#zoom-range");
+    await wait(
+      "Math.abs(document.querySelector('#scene-scrub').max-document.querySelector('#scene-scrub').min-10)<.001",
+    );
+    await run(
+      "(()=>{const s=document.querySelector('#scene-scrub'),r=s.getBoundingClientRect();s.dispatchEvent(new PointerEvent('pointermove',{clientX:r.left+r.width*.25}));})()",
+    );
+    await wait(
+      "Math.abs(Number(document.querySelector('#hover-frame').dataset.frameTime)-(Number(document.querySelector('#scene-scrub').min)+2.5))<.04",
+    );
+    await click("#time-entry");
+    await fill("#jump-value", "00:99");
+    await click("#time-jump button:not([type=button])");
+    await wait(
+      "document.querySelector('#jump-value').getAttribute('aria-invalid')==='true'",
+    );
+    await fill("#jump-value", "00:06,250");
+    await click("#time-jump button:not([type=button])");
+    await wait(
+      "document.querySelector('#scene-time').textContent==='00:06,250'",
+    );
+    await click("#fine-later");
+    await wait(
+      "document.querySelector('#scene-time').textContent==='00:06,350'",
+    );
+    await click("#audition");
+    await wait("!document.querySelector('#film-preview').paused");
+    await wait(
+      "document.querySelector('#audition-state').hidden && document.querySelector('#film-preview').paused && document.querySelector('#scene-time').textContent==='00:06,350'",
+    );
+    await cmd("browsingContext.setViewport", {
+      context,
+      viewport: { width: 360, height: 740 },
+    });
+    await wait(
+      "document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth+1",
+    );
+    await screen("02b-player-mobile");
+    await cmd("browsingContext.setViewport", {
+      context,
+      viewport: { width: 1440, height: 1000 },
+    });
+    await click("#full-range");
+    await click("#midpoint");
+    await wait(
+      "Math.abs(Number(document.querySelector('#scene-scrub').value)*1000-window.expectedCut)<1",
+    );
     await click("#use-frame");
     console.log("Anteprima video e selezione del punto di stacco verificate.");
   } else {
@@ -539,7 +586,7 @@ try {
   await fill("#filter", "sala");
   await click("#files button");
   await wait(
-    "document.querySelectorAll('.sequence-item').length===3 && document.querySelector('.sequence-item:last-child .unit-stepper:last-child input').value==='18'",
+    "document.querySelectorAll('.sequence-item').length===3 && JSON.parse(sessionStorage.getItem('studio-draft')).p.Sequence.at(-1).NaturalSeconds===18 && !document.querySelector('.sequence-item:last-child fieldset')",
   );
   await run(
     "document.querySelector('.sequence-item:last-child .drag-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}))",
@@ -549,15 +596,35 @@ try {
   );
   await fill(".sequence-item:nth-child(2) .unit-stepper:last-child input", "4");
   await click("input[value=auto]");
+  await wait(
+    "!!document.querySelector('#sequence .sequence-item:last-child .time-fields input') && document.querySelector('.resume-hint').textContent.includes('automaticamente')",
+  );
   await click("input[value=manual]");
-  await fill(".sequence-item:last-child .unit-stepper:last-child input", "0");
+  assert.equal(
+    (
+      await run(
+        "!!document.querySelector('#sequence .sequence-item:last-child fieldset,.item-manual')",
+      )
+    ).value,
+    false,
+  );
   await click("#add-item");
   await click("[data-source=stock]");
   await click(".stock-card");
   await wait("document.querySelectorAll('.sequence-item').length===4");
   await click(".sequence-item:last-child .remove");
   await wait("document.querySelectorAll('.sequence-item').length===3");
-  await fill(".sequence-item:last-child .unit-stepper:last-child input", "0");
+  assert.equal(
+    (
+      await run(
+        "!!document.querySelector('#sequence .sequence-item:last-child fieldset,.item-manual')",
+      )
+    ).value,
+    false,
+  );
+  await wait(
+    "(()=>{const c=document.querySelector('#sequence .sequence-item'),r=c.getBoundingClientRect(),g=c.querySelector('.drag-grip').getBoundingClientRect();return Math.abs(g.top+g.height/2-r.top-r.height/2)<1 && r.right-g.right<12})()",
+  );
   await screen("02-intervallo");
   await click(".sequence-item:nth-child(2) .reset-length");
   await wait(
@@ -635,6 +702,9 @@ try {
     );
     await go("/diretta", remote);
   }
+  await wait(
+    "!!document.querySelector('#commands.launch-controls [data-command=test]') && !document.querySelector('#retry-action button')",
+  );
   await click("[data-command=test]");
   await wait("document.querySelector('#phase').textContent==='Prima parte'");
   assert.equal(
@@ -692,6 +762,28 @@ try {
     "document.querySelector('#phase').textContent==='Proiezione terminata'",
     20000,
   );
+  await wait(
+    "document.querySelector('#retry-action [data-command=test]')?.textContent==='Ripeti la prova' && !document.querySelector('#commands [data-command=test]') && !!document.querySelector('#commands [data-command=start]')",
+  );
+  for (const width of [1440, 390, 320]) {
+    await cmd("browsingContext.setViewport", {
+      context,
+      viewport: { width, height: 820 },
+    });
+    await run("window.scrollTo(0,0)");
+    await wait(
+      "document.documentElement.scrollWidth<=innerWidth && (()=>{const a=document.querySelector('#retry-action button').getBoundingClientRect(),b=document.querySelector('.remote-page-actions a').getBoundingClientRect();return Math.abs(a.top-b.top)<5 && a.right<=b.left})()",
+    );
+    if (width === 390) await screen("04c-ripeti-prova");
+  }
+  await click("#retry-action [data-command=test]");
+  await wait(
+    "document.querySelector('#phase').textContent==='Prima parte' && !document.querySelector('#retry-action button')",
+  );
+  await click("#advanced summary");
+  await click("[data-command=stop]");
+  await click("#yes");
+  await wait("!!document.querySelector('#commands [data-command=start]')");
   console.log(
     "Telecomando LAN, PIN, prerogative host, proiezione e ripresa manuale OK",
   );
@@ -733,6 +825,11 @@ try {
     "document.querySelectorAll('[data-segment] small')[1]?.textContent===" +
       JSON.stringify(initialFile),
   );
+  assert.equal(
+    (await run("document.activeElement?.classList.contains('drag-grip')"))
+      .value,
+    false,
+  );
   await go("/");
   await wait(
     "document.querySelectorAll('[data-segment] small')[1]?.textContent===" +
@@ -740,7 +837,7 @@ try {
   );
   await go("/aspetto");
   await wait(
-    "!document.querySelector('#widget-editor,.layout-proof') && !!document.querySelector('#theme + .select-box')",
+    "!document.querySelector('#widget-editor,.layout-proof') && document.querySelector('input[name=theme]:checked')?.value==='carta'",
   );
   for (const key of ["classica", "foulard", "fiocco", "cappello"]) {
     await click('input[name="room-icon"][value="' + key + '"]');
@@ -778,15 +875,18 @@ try {
     "home,archive,film,live,display,sliders,help",
   );
   await screen("04-icone-sala");
+  await run(
+    "document.querySelector('.look-panel').scrollIntoView({block:'center'})",
+  );
+  await screen("04d-aspetto");
   assert.equal(
     (await run("!!document.querySelector('#choose-cover')")).value,
     false,
   );
   await fill("#room", "Sala delle prove");
-  await click("#theme + .select-box .select-trigger");
-  await click("#theme + .select-box [role=option]:nth-child(2)");
-  await fill("#accent", "petrolio");
-  await fill("#density", "compatta");
+  await click("input[name=theme][value=notte]");
+  await click("input[name=accent][value=petrolio]");
+  await click("input[name=density][value=compatta]");
   await click(
     "#appearance button[type=submit],#appearance .form-footer .primary",
   );

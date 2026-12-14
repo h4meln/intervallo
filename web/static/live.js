@@ -41,8 +41,8 @@ const standard = {
   ],
   second: [],
   done: [
-    ["test", "Ripeti la prova"],
     ["start", "Avvia dall’inizio"],
+    ["test", "Ripeti la prova"],
   ],
   error: [["test", "Riprova lo stacco"]],
 };
@@ -65,7 +65,9 @@ function controlButton(host, command, label, style, p, s) {
     stop: "stop",
   }[command];
   b.innerHTML = icon(glyph);
-  b.append(label);
+  const caption = document.createElement("span");
+  caption.textContent = label;
+  b.append(caption);
   b.disabled = busy;
   b.dataset.command = command;
   b.onclick = async () => {
@@ -208,7 +210,8 @@ function paint(data) {
   ]);
   if (previous === sig) return;
   previous = sig;
-  const advanced = $("#advanced"),
+  const retry = $("#retry-action"),
+    advanced = $("#advanced"),
     controls = $("#commands"),
     transport = $("#transport"),
     stop = $("#stop-control");
@@ -220,7 +223,7 @@ function paint(data) {
     key === "first"
       ? "Il salto in avanti arriva al massimo al punto di stacco."
       : "Puoi rivedere una scena della seconda parte o tornare più indietro. L’intervallo è già trascorso.";
-  for (const host of [controls, transport, stop]) host.replaceChildren();
+  for (const host of [controls, transport, stop, retry]) host.replaceChildren();
   if (!has)
     controls.innerHTML =
       '<a class="button light" href="/prepara/film"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#film"></use></svg>Prepara proiezione</a>';
@@ -230,7 +233,7 @@ function paint(data) {
       const last =
         key === "segment" && s.SegmentIndex === p.Sequence.length - 1;
       controlButton(
-        controls,
+        key === "done" && cmd === "test" ? retry : controls,
         cmd,
         last && cmd === "next"
           ? p.AutoResume
@@ -262,6 +265,10 @@ function paint(data) {
       controlButton(stop, "stop", "Ferma proiezione", "danger-quiet", p, s);
     }
   }
+  controls.classList.toggle(
+    "launch-controls",
+    !!controls.querySelector("[data-command=start]"),
+  );
   $("#command-panel").hidden = !controls.childElementCount;
   $("#rundown").innerHTML = has
     ? runList(p, key, s.SegmentIndex)

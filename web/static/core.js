@@ -300,7 +300,11 @@ export function forgetProjectDraft(projectID) {
 }
 export function intervalDuration(p) {
   return p.Sequence
-    ? p.Sequence.reduce((sum, s) => sum + s.Seconds, 0)
+    ? p.Sequence.reduce(
+        (sum, s, i) =>
+          sum + (p.AutoResume || i < p.Sequence.length - 1 ? s.Seconds : 0),
+        0,
+      )
     : p.OpeningSeconds + p.LoopSeconds + p.ResumeSeconds;
 }
 export function runList(p, phase = "", index = -1, handle) {
@@ -347,22 +351,12 @@ export function runList(p, phase = "", index = -1, handle) {
       s.Kind === "video" ? "film" : "image",
       s.Kind === "video" ? "Video in loop" : "Cartello",
       baseName(s.File),
-      s.Seconds ? duration(s.Seconds) : "Al comando",
+      i === p.Sequence.length - 1 && !p.AutoResume
+        ? "Al comando"
+        : duration(s.Seconds),
     ]);
-    if (!p.AutoResume && p.Sequence.at(-1)?.Seconds)
-      rows.push([
-        "holding",
-        "clock",
-        "Attesa del comando",
-        "Resta visibile l’ultimo elemento",
-        "Al comando",
-      ]);
     steps.splice(1, 3, ...rows);
-    if (
-      phase === "segment" ||
-      (phase === "holding" && !p.Sequence.at(-1)?.Seconds)
-    )
-      phase = "item-" + index;
+    if (phase === "segment" || phase === "holding") phase = "item-" + index;
   }
   const before = (p.LeadIn || []).map((s, i) => [
     "lead-" + i,

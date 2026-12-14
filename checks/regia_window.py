@@ -42,7 +42,8 @@ def wait_window(pid, title, present=True):
     end = time.monotonic() + 28
     while time.monotonic() < end:
         windows = dict(windows_for(pid))
-        handle = windows.get(title)
+        titles = (title,) if isinstance(title, str) else title
+        handle = next((windows[name] for name in titles if name in windows), None)
         if bool(handle) == present:
             return handle
         time.sleep(0.08)
@@ -74,14 +75,13 @@ def check_upgrade(previous, current):
         env.pop("INTERVALLO_NO_BROWSER", None)
         old = subprocess.Popen([str(previous)], env=env, stdout=subprocess.DEVNULL)
         try:
-            wait_window(old.pid, "Intervallo Studio · PC di proiezione")
+            handle = wait_window(old.pid, (host_title, "Intervallo Studio · PC di proiezione"))
             launch = subprocess.run([str(current)], env=env | {"INTERVALLO_NO_BROWSER": "1"},
                                     capture_output=True, timeout=8, check=True)
             assert b"versione precedente" in launch.stderr
             assert old.poll() is None
-            handle = wait_window(old.pid, "Intervallo Studio · PC di proiezione")
             post(handle, 0x111, 104)
-            post(wait_window(old.pid, "Esci da Intervallo Studio"), 0x111, 6)
+            post(wait_window(old.pid, ("Esci da Intervallo", "Esci da Intervallo Studio")), 0x111, 6)
             assert old.wait(10) == 0
             print("Avviso di aggiornamento verificato con la versione precedente ancora attiva.")
         finally:

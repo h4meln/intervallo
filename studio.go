@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -45,6 +46,9 @@ func (app *App) serveStudio(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	if strings.HasPrefix(r.URL.Path, "/static/") {
+		if r.URL.Path == "/static/sala.webp" || strings.HasPrefix(r.URL.Path, "/static/sale/") {
+			w.Header().Set("Cache-Control", "private, max-age=86400")
+		}
 		staticHandler.ServeHTTP(w, r)
 		return true
 	}
@@ -58,6 +62,9 @@ func (app *App) serveStudio(w http.ResponseWriter, r *http.Request) bool {
 	info, ok := routes[r.URL.Path]
 	if !ok {
 		return false
+	}
+	if info.View == "home" || info.View == "live" {
+		w.Header().Add("Link", "</api/studio/selected-cover>; rel=preload; as=image")
 	}
 	app.Lock()
 	page := struct {
@@ -210,15 +217,34 @@ func (app *App) studioAPI(w http.ResponseWriter, r *http.Request, local bool) bo
 		}
 		return true
 	}
+	if r.Method == "GET" && r.URL.Path == "/api/studio/selected-cover" {
+		app.Lock()
+		key := app.config.Project.Cover
+		app.Unlock()
+		target := "/static/sala.webp"
+		if key != "" {
+			target = "/api/studio/image?size=cover&path=" + url.QueryEscape(key)
+		}
+		http.Redirect(w, r, target, http.StatusTemporaryRedirect)
+		return true
+	}
 	if r.Method == "GET" && r.URL.Path == "/api/studio/image" {
 		file, err := app.snapshotCatalog().resolve(r.URL.Query().Get("path"))
 		if err != nil || mediaKind(file) != "image" {
+			if r.URL.Query().Get("size") == "cover" {
+				http.Redirect(w, r, "/static/sala.webp", http.StatusTemporaryRedirect)
+				return true
+			}
 			reject(w, 404, errors.New("Immagine non disponibile."))
 			return true
 		}
 		w.Header().Set("Cache-Control", "private, no-cache")
 		w.Header().Set("Vary", "Cookie, X-Pin")
 		w.Header().Del("Content-Type")
+		if r.URL.Query().Get("size") == "cover" {
+			app.serveCover(w, r, file)
+			return true
+		}
 		http.ServeFile(w, r, file)
 		return true
 	}
