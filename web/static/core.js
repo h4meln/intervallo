@@ -210,7 +210,7 @@ async function connect(render) {
       const retry = document.createElement("button");
       retry.type = "button";
       retry.className = "button subtle";
-      retry.textContent = "Ricollega regia";
+      retry.innerHTML = icon("reset") + "Ricollega regia";
       retry.onclick = () => location.reload();
       $("#notice").append(" ", retry);
     }
@@ -254,12 +254,20 @@ export function finishDraft(draft) {
     if (saved?.id === draft.id) localStorage.removeItem(draftKey);
   } catch {}
 }
+export function forgetProjectDraft(projectID) {
+  for (const storage of ["sessionStorage", "localStorage"]) {
+    try {
+      const saved = JSON.parse(window[storage].getItem(draftKey));
+      if (saved?.p?.ID === projectID) window[storage].removeItem(draftKey);
+    } catch {}
+  }
+}
 export function intervalDuration(p) {
   return p.Sequence
     ? p.Sequence.reduce((sum, s) => sum + s.Seconds, 0)
     : p.OpeningSeconds + p.LoopSeconds + p.ResumeSeconds;
 }
-export function runList(p, phase = "", index = -1) {
+export function runList(p, phase = "", index = -1, handle) {
   const steps = [
     [
       "first",
@@ -327,9 +335,9 @@ export function runList(p, phase = "", index = -1) {
         ([key, i, title, file, time]) =>
           '<li class="' +
           (phase === key ? "current" : "") +
-          '"><span class="tile-icon">' +
-          icon(i) +
-          "</span><div><strong>" +
+          '"' + (handle && key.startsWith("item-") ? ' data-segment' : '') + '>' +
+          (handle && key.startsWith("item-") ? handle(file || title) : '<span class="tile-icon">' + icon(i) + '</span>') +
+          "<div><strong>" +
           title +
           "</strong><small>" +
           esc(file) +
@@ -381,13 +389,13 @@ export async function imageURL(path) {
   if (!r.ok) throw new Error("Anteprima non disponibile.");
   return URL.createObjectURL(await r.blob());
 }
-export async function confirmAction(title, text, label) {
+export async function confirmAction(title, text, label, symbol = "check") {
   const d = modal(
     title,
     "<p>" +
       esc(text) +
-      '</p><div class="actions"><button id="no" class="button">Annulla</button><button id="yes" class="button primary">' +
-      esc(label) +
+      '</p><div class="actions"><button id="no" class="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#close"></use></svg>Annulla</button><button id="yes" class="button primary">' +
+      icon(symbol) + esc(label) +
       "</button></div>",
   );
   return new Promise((resolve) => {

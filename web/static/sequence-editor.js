@@ -12,29 +12,9 @@ import {
 import { pickFile, designCard } from "./media.js";
 import { timeFields } from "./controls.js";
 
-function migrate(p) {
-  if (Array.isArray(p.Sequence)) return;
-  p.Sequence = [
-    {
-      Kind: "image",
-      File: p.Opening,
-      Design: p.Cards?.Opening,
-      Seconds: p.OpeningSeconds,
-    },
-  ];
-  if (p.Loop)
-    p.Sequence.push({ Kind: "video", File: p.Loop, Seconds: p.LoopSeconds });
-  else if (p.OpeningSeconds + p.LoopSeconds <= 86400)
-    p.Sequence[0].Seconds += p.LoopSeconds;
-  else p.Sequence.push({ ...p.Sequence[0], Seconds: p.LoopSeconds });
-  p.Sequence.push({
-    Kind: "image",
-    File: p.Closing,
-    Design: p.Cards?.Closing,
-    Seconds: p.ResumeSeconds,
-  });
-  p.AutoResume = p.ResumeSeconds > 0;
-}
+import { editSequence, moveSegment } from "./plan.js";
+import { grip, reorderList } from "./reorder.js";
+
 async function preview(img, file) {
   try {
     const url = await imageURL(file);
@@ -150,7 +130,7 @@ async function content(current, room, last) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "stock-card";
-    b.innerHTML = '<img alt=""><strong>' + label + "</strong>";
+    b.innerHTML = '<img alt=""><strong>' + icon("image") + label + "</strong>";
     b.onclick = () => done(file);
     stock.append(b);
     preview(b.querySelector("img"), file);
@@ -159,9 +139,11 @@ async function content(current, room, last) {
   design.type = "button";
   design.className = "button";
   design.id = "design-card";
-  design.textContent = current?.Design
-    ? "Modifica testo e stile"
-    : "Crea un cartello con il tuo testo";
+  design.innerHTML =
+    icon("edit") +
+    (current?.Design
+      ? "Modifica testo e stile"
+      : "Crea un cartello con il tuo testo");
   design.onclick = () => done("design");
   stock.append(design);
   for (const b of dialog.querySelectorAll("[data-source]"))
@@ -220,12 +202,11 @@ async function content(current, room, last) {
 }
 
 export function intervalPage(p, room, persist, nextForm) {
-  migrate(p);
+  editSequence(p);
   const items = p.Sequence,
     host = $("#sequence"),
     add = $("#add-item");
-  let dragFrom = -1,
-    busy = false;
+  let busy = false;
   function normalize() {
     items.forEach((s, i) => {
       if (!s.Seconds && (p.AutoResume || i < items.length - 1)) s.Seconds = 5;
@@ -241,10 +222,10 @@ export function intervalPage(p, room, persist, nextForm) {
       from === to
     )
       return;
-    items.splice(to, 0, items.splice(from, 1)[0]);
-    normalize();
+    if (moveSegment(p, from, to))
+      notice("Il contenuto spostato dall’attesa ora dura 5 secondi.");
     draw();
-    host.children[to]?.querySelector(".select-content")?.focus();
+    host.children[to]?.querySelector(".drag-grip")?.focus();
   }
   async function choose(index) {
     if (busy) return;
@@ -269,6 +250,11 @@ export function intervalPage(p, room, persist, nextForm) {
       form.inert = false;
     }
   }
+  function manualHint(seconds) {
+    return seconds
+      ? "Al termine potrai premere «Riprendi film»."
+      : "«Riprendi film» è disponibile appena compare il contenuto.";
+  }
   function draw() {
     visibleClips.disconnect();
     host.replaceChildren();
@@ -278,10 +264,10 @@ export function intervalPage(p, room, persist, nextForm) {
       const title = video ? "Video in loop" : "Cartello";
       const article = document.createElement("article");
       article.className = "sequence-item";
-      article.innerHTML = `<button type="button" class="select-content" aria-label="Sostituisci contenuto ${i + 1}">${video ? icon("film") : '<img alt="">'}<b aria-hidden="true">+</b></button>
+      article.innerHTML = `<button type="button" class="select-content" aria-label="Sostituisci contenuto ${i + 1}">${video ? icon("film") : '<img alt="">'}<b aria-hidden="true">${icon("plus")}</b></button>
         <div class="item-info"><small>${i + 1} di ${items.length} · ${title}</small><h3>${esc(s.Design?.Title || baseName(s.File))}</h3>
         <small>${video ? "La clip si ripete per il tempo impostato." : "L’immagine resta sullo schermo."}</small><fieldset><legend>Tempo in sala</legend><div class="time-fields"></div></fieldset></div>
-        <div class="item-order"><button type="button" data-move="-1" aria-label="Sposta prima">↑</button><button type="button" data-move="1" aria-label="Sposta dopo">↓</button><button type="button" class="remove" aria-label="Rimuovi elemento">Rimuovi</button></div>`;
+        <div class="item-order">${grip("elemento " + (i + 1))}<button type="button" class="remove" aria-label="Rimuovi elemento ${i + 1}" title="Rimuovi elemento">${icon("trash")}</button></div>`;
       host.append(article);
       if (!video) preview(article.querySelector("img"), s.File);
       const thumb = article.querySelector(".select-content");
@@ -290,35 +276,6 @@ export function intervalPage(p, room, persist, nextForm) {
         visibleClips.observe(thumb);
       }
       thumb.onclick = () => choose(i);
-      thumb.draggable = true;
-      thumb.ondragstart = (e) => {
-        dragFrom = i;
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", String(i));
-      };
-      thumb.ondragend = () => {
-        dragFrom = -1;
-        host
-          .querySelectorAll(".over")
-          .forEach((el) => el.classList.remove("over"));
-      };
-      article.ondragover = (e) => {
-        if (dragFrom >= 0) {
-          e.preventDefault();
-          article.classList.add("over");
-        }
-      };
-      article.ondragleave = () => article.classList.remove("over");
-      article.ondrop = (e) => {
-        e.preventDefault();
-        move(dragFrom, i);
-        dragFrom = -1;
-      };
-      for (const b of article.querySelectorAll("[data-move]")) {
-        const to = i + Number(b.dataset.move);
-        b.disabled = to < 0 || to >= items.length;
-        b.onclick = () => move(i, to);
-      }
       article.querySelector(".remove").onclick = () => {
         items.splice(i, 1);
         draw();
@@ -327,6 +284,10 @@ export function intervalPage(p, room, persist, nextForm) {
       const fields = article.querySelector(".time-fields");
       timeFields(fields, s.Seconds, false, "Elemento " + (i + 1), (n) => {
         s.Seconds = n;
+        if (fields.nextElementSibling?.classList.contains("manual-hint")) {
+          fields.nextElementSibling.textContent = manualHint(n);
+          article.querySelector(".item-manual input").checked = n > 0;
+        }
         persist();
       });
       if (last && !p.AutoResume) {
@@ -340,9 +301,12 @@ export function intervalPage(p, room, persist, nextForm) {
         fields.before(wait);
         fields.hidden = !toggle.checked;
         const hint = document.createElement("small");
-        hint.textContent = s.Seconds
-          ? "Al termine potrai premere «Riprendi film»."
-          : "«Riprendi film» è disponibile appena compare il contenuto.";
+        hint.className = "manual-hint";
+        hint.textContent = manualHint(s.Seconds);
+        fields.onfocusout = (event) => {
+          if (!s.Seconds && !fields.contains(event.relatedTarget))
+            fields.hidden = true;
+        };
         fields.after(hint);
         toggle.onchange = () => {
           s.Seconds = toggle.checked ? 5 : 0;
@@ -355,6 +319,7 @@ export function intervalPage(p, room, persist, nextForm) {
     $("#next").disabled = items.length === 0;
     persist();
   }
+  reorderList(host, ".sequence-item", move);
   add.onclick = () => choose(items.length);
   for (const option of document.querySelectorAll("[name=resume]")) {
     option.checked = (option.value === "auto") === Boolean(p.AutoResume);

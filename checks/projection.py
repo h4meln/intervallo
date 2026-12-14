@@ -27,7 +27,7 @@ def wait(phase,timeout=22,position=0):
         if state["Phase"]=="error":raise AssertionError(state)
         time.sleep(.15)
     raise AssertionError((phase,state))
-def check_restore_window(pid):
+def check_projection_window(pid, restore=False):
     import ctypes
     from ctypes import wintypes as W
     user=ctypes.WinDLL("user32",use_last_error=True)
@@ -44,6 +44,19 @@ def check_restore_window(pid):
             owner=W.DWORD()
             user.GetWindowThreadProcessId(hwnd,ctypes.byref(owner))
             if owner.value!=pid:continue
+            user.GetWindowRect.argtypes=[W.HWND,ctypes.POINTER(W.RECT)]
+            user.WindowFromPoint.argtypes=[W.POINT]
+            user.WindowFromPoint.restype=W.HWND
+            user.GetAncestor.argtypes=[W.HWND, W.UINT]
+            user.GetAncestor.restype=W.HWND
+            rect=W.RECT()
+            assert user.GetWindowRect(hwnd,ctypes.byref(rect))
+            center=W.POINT((rect.left+rect.right)//2,(rect.top+rect.bottom)//2)
+            if not restore:
+                for _ in range(50):
+                    if user.GetAncestor(user.WindowFromPoint(center),2)==hwnd: return
+                    time.sleep(.04)
+                raise AssertionError("La proiezione non è davanti alle altre finestre")
             user.ShowWindowAsync(hwnd,6)
             for _ in range(50):
                 if user.IsIconic(hwnd):break
@@ -66,7 +79,7 @@ try:
     control("resume");wait("second",position=9);wait("done")
     saved=api("status");p=saved["project"];p["ResumeSeconds"]=2
     api("studio/save",{"Project":p,"Base":saved["revision"]})
-    control("start");wait("first",position=1);control("break")
+    control("start");wait("first",position=1);check_projection_window(child.pid);control("break")
     early=wait("opening")["Position"]
     assert 0<early<7
     wait("loop");wait("closing");wait("second",position=early+1);wait("done",28)
@@ -97,7 +110,7 @@ try:
     control("pause")
     paused=api("status")["state"]
     time.sleep(2)
-    check_restore_window(child.pid)
+    check_projection_window(child.pid, restore=True)
     stable=api("status")["state"]
     assert paused["Paused"] and stable["Paused"] and stable["Position"]==paused["Position"]
     control("back10")

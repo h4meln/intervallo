@@ -84,7 +84,12 @@ await fs.copyFile(
   appPath,
 );
 const app = spawn(appPath, [], {
-  env: { ...process.env, APPDATA: testDir, INTERVALLO_NO_BROWSER: "", INTERVALLO_NO_AUTOLAUNCH: "" },
+  env: {
+    ...process.env,
+    APPDATA: testDir,
+    INTERVALLO_NO_BROWSER: "",
+    INTERVALLO_NO_AUTOLAUNCH: "",
+  },
   windowsHide: false,
 });
 const port = await new Promise((resolve) => {
@@ -243,32 +248,53 @@ try {
   // Keep a real Firefox tab suspended before it receives the host's document.
   // The tray must open a working operator console while this exact URL hangs.
   const stuck = (await cmd("browsingContext.create", { type: "tab" })).context;
-  await cmd("session.subscribe", { events: ["network.beforeRequestSent"], contexts: [stuck] });
+  await cmd("session.subscribe", {
+    events: ["network.beforeRequestSent"],
+    contexts: [stuck],
+  });
   const { intercept } = await cmd("network.addIntercept", {
-    phases: ["beforeRequestSent"], contexts: [stuck],
+    phases: ["beforeRequestSent"],
+    contexts: [stuck],
     urlPatterns: [{ type: "string", pattern: home + "/" }],
   });
   const blockedRequest = new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error("Scheda di prova non sospesa")), 8000);
+    const timeout = setTimeout(
+      () => reject(new Error("Scheda di prova non sospesa")),
+      8000,
+    );
     const observe = (event) => {
       const { method, params } = JSON.parse(event.data);
-      if (method !== "network.beforeRequestSent" || params.context !== stuck || !params.isBlocked) return;
+      if (
+        method !== "network.beforeRequestSent" ||
+        params.context !== stuck ||
+        !params.isBlocked
+      )
+        return;
       clearTimeout(timeout);
       socket.removeEventListener("message", observe);
       resolve(params.request.request);
     };
     socket.addEventListener("message", observe);
   });
-  const navigation = cmd("browsingContext.navigate", { context: stuck, url: home + "/", wait: "none" });
+  const navigation = cmd("browsingContext.navigate", {
+    context: stuck,
+    url: home + "/",
+    wait: "none",
+  });
   const request = await blockedRequest;
-  const native = spawnSync("python", ["checks/regia_window.py", "--reopen", String(app.pid)],
-    { encoding: "utf8", timeout: 80000 });
+  const native = spawnSync(
+    "python",
+    ["checks/regia_window.py", "--reopen", String(app.pid)],
+    { encoding: "utf8", timeout: 80000 },
+  );
   assert.equal(native.status, 0, native.stdout + native.stderr);
   await cmd("network.removeIntercept", { intercept });
   await cmd("network.continueRequest", { request });
   await navigation;
   await cmd("browsingContext.close", { context: stuck });
-  console.log("Regia Windows operativa con la scheda Firefox bloccata sullo stesso indirizzo.");
+  console.log(
+    "Regia Windows operativa con la scheda Firefox bloccata sullo stesso indirizzo.",
+  );
   const retryTest = await cmd("script.addPreloadScript", {
     functionDeclaration: `()=>{if(location.pathname!=="/")return;const original=window.fetch;let interrupted=false;window.fetch=async(...args)=>{if(!interrupted && args[0]==="/api/status"){interrupted=true;throw new TypeError("transitorio");}return original(...args);};}`,
   });
@@ -279,6 +305,8 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   await wait("document.querySelectorAll('.widget').length===3");
+  if (remote)
+    await wait("document.querySelector('.quick-pair img')?.naturalWidth===256");
   await screen("01-panoramica");
   assert.equal(
     (await run("getComputedStyle(document.querySelector('#menu')).display"))
@@ -340,6 +368,11 @@ try {
   await wait("!!document.querySelector(\u0027#files .pick-entry\u0027)");
   await screen("01a-scelta-film");
   await choose(movie);
+  await click("#choose-cover");
+  await choose(path.join(samples, "intervallo.jpg"));
+  await wait(
+    "document.querySelector('#cover-preview').style.backgroundImage.includes('blob:')",
+  );
   const linked = JSON.parse(
     await fs.readFile(
       path.join(testDir, "Intervallo", "progetto.json"),
@@ -505,7 +538,9 @@ try {
   await wait(
     "document.querySelectorAll('.sequence-item').length===3 && document.querySelector('.sequence-item:last-child .unit-stepper:last-child input').value==='18'",
   );
-  await click(".sequence-item:last-child [data-move='-1']");
+  await run(
+    "document.querySelector('.sequence-item:last-child .drag-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}))",
+  );
   await wait(
     "document.querySelector('.sequence-item:nth-child(2) h3').textContent==='sala.mp4'",
   );
@@ -542,6 +577,13 @@ try {
     await wait(
       "location.pathname==='/diretta' && !!document.querySelector('[data-command=test]')",
     );
+    const associated = context;
+    context = (await cmd("browsingContext.create", { type: "tab" })).context;
+    await go("/diretta", remote);
+    await wait(
+      "location.pathname==='/diretta' && !!document.querySelector('[data-command=test]')",
+    );
+    await cmd("browsingContext.close", { context: associated });
     const forbidden = await run(
       "fetch('/api/studio/display',{method:'POST',headers:{'X-Pin':sessionStorage.getItem('intervallo-pin'),'X-Intervallo':'1','Content-Type':'application/json'},body:JSON.stringify({ID:''})}).then(r=>r.status)",
     );
@@ -580,7 +622,10 @@ try {
     "document.querySelector('#advanced').scrollIntoView({block:'center'})",
   );
   await screen("04a-avanzati");
-  await click("[data-command=show-screen]");
+  assert.equal(
+    (await run("!!document.querySelector('[data-command=show-screen]')")).value,
+    false,
+  );
   await wait(
     "document.querySelector(\u0027#phase\u0027).textContent===\u0027Film in pausa\u0027",
   );
@@ -621,21 +666,89 @@ try {
     "Telecomando LAN, PIN, prerogative host, proiezione e ripresa manuale OK",
   );
   context = desktop;
+  await go("/");
+  await wait(
+    "document.querySelectorAll('[data-segment] .drag-grip').length===3",
+  );
+  const initialFile = (
+    await run("document.querySelector('[data-segment] small').textContent")
+  ).value;
+  await run(
+    "document.querySelector('[data-segment]').scrollIntoView({block:'center'})",
+  );
+  const points = JSON.parse(
+    (
+      await run(`JSON.stringify([...document.querySelectorAll('[data-segment] .drag-grip')].slice(0,2).map(el=>{
+    const r=el.getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};
+  }))`)
+    ).value,
+  );
+  await cmd("input.performActions", {
+    context,
+    actions: [
+      {
+        type: "pointer",
+        id: "sequence-drag",
+        parameters: { pointerType: "mouse" },
+        actions: [
+          { type: "pointerMove", ...points[0] },
+          { type: "pointerDown", button: 0 },
+          { type: "pointerMove", ...points[1], duration: 180 },
+          { type: "pointerUp", button: 0 },
+        ],
+      },
+    ],
+  });
+  await wait(
+    "document.querySelectorAll('[data-segment] small')[1]?.textContent===" +
+      JSON.stringify(initialFile),
+  );
+  await go("/");
+  await wait(
+    "document.querySelectorAll('[data-segment] small')[1]?.textContent===" +
+      JSON.stringify(initialFile),
+  );
   await go("/aspetto");
   await wait("document.querySelectorAll('.widget-row').length===3");
   for (const key of ["classica", "foulard", "fiocco", "cappello"]) {
     await click('input[name="room-icon"][value="' + key + '"]');
-    await wait("document.querySelector('.room-emblem img').src.endsWith('/" + key + ".png')");
+    await wait(
+      "document.querySelector('.room-emblem img').src.endsWith('/" +
+        key +
+        ".png')",
+    );
   }
-  await wait("Array.from(document.querySelectorAll('.room-card img')).every(img => img.naturalWidth > 0)");
-  assert.equal((await run("document.querySelectorAll('#sidebar .room img[data-room-icon]').length")).value, 1);
-  assert.equal((await run("document.querySelectorAll('.crumb img,#sidebar .brand').length")).value, 0);
-  assert.deepEqual((await run("Array.from(document.querySelectorAll('#navigation a use'), el => el.getAttribute('href').split('#')[1]).join(',')")).value, "home,archive,film,live,display,sliders,help");
-  await screen("04-icone-sala");
-  await click("#choose-cover");
-  await choose(path.join(samples, "intervallo.jpg"));
   await wait(
-    "document.querySelector('#cover-preview').style.backgroundImage.includes('blob:')",
+    "Array.from(document.querySelectorAll('.room-card img')).every(img => img.naturalWidth > 0)",
+  );
+  assert.equal(
+    (
+      await run(
+        "document.querySelectorAll('#sidebar .room img[data-room-icon]').length",
+      )
+    ).value,
+    1,
+  );
+  assert.equal(
+    (
+      await run(
+        "document.querySelectorAll('.crumb img,#sidebar .brand').length",
+      )
+    ).value,
+    0,
+  );
+  assert.deepEqual(
+    (
+      await run(
+        "Array.from(document.querySelectorAll('#navigation a use'), el => el.getAttribute('href').split('#')[1]).join(',')",
+      )
+    ).value,
+    "home,archive,film,live,display,sliders,help",
+  );
+  await screen("04-icone-sala");
+  assert.equal(
+    (await run("!!document.querySelector('#choose-cover')")).value,
+    false,
   );
   await fill("#room", "Sala delle prove");
   await click("#theme + .select-box .select-trigger");
@@ -647,7 +760,11 @@ try {
     "La mia scaletta",
   );
   await click("#widget-editor .widget-row:last-child input");
-  await click("#widget-editor .widget-row:nth-child(2) .button-row-end button");
+  await run(
+    "document.querySelector('#widget-editor .widget-row:nth-child(2) .drag-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}))",
+  );
+  await click(".layout-proof summary");
+  await wait("document.querySelectorAll('#layout-preview .widget').length===2");
   await click(
     "#appearance button[type=submit],#appearance .form-footer .primary",
   );
@@ -658,7 +775,9 @@ try {
     (await run("document.documentElement.dataset.theme")).value,
     "notte",
   );
-  await wait("document.querySelector('.room-emblem img').src.endsWith('/cappello.png') && document.querySelector('link[rel=icon]').href.endsWith('/cappello.png')");
+  await wait(
+    "document.querySelector('.room-emblem img').src.endsWith('/cappello.png') && document.querySelector('link[rel=icon]').href.endsWith('/cappello.png')",
+  );
   await cmd("browsingContext.setViewport", {
     context,
     viewport: { width: 390, height: 844 },
@@ -682,9 +801,25 @@ try {
     "document.querySelector('#name')?.value==='Copia di Proiezione di collaudo'",
   );
   await go("/");
+  await wait("typeof document.querySelector('#demo')?.onclick==='function'");
   await click("#demo");
   await wait(
     "document.querySelector('#show-name')?.textContent==='Una sala al tramonto'",
+  );
+  await go("/progetti");
+  await wait("document.querySelectorAll('.library-card').length===2");
+  await click(".library-card.active [data-delete]");
+  await click("#no");
+  assert.equal(
+    (await run("document.querySelectorAll('.library-card').length")).value,
+    2,
+  );
+  await click(".library-card.active [data-delete]");
+  await click("#yes");
+  await wait("document.querySelectorAll('.library-card').length===1");
+  await click(".library-card button");
+  await wait(
+    "document.querySelector('#show-name')?.textContent==='Proiezione di collaudo'",
   );
   for (const width of [320, 390, 768, 1024]) {
     await cmd("browsingContext.setViewport", {
@@ -705,6 +840,13 @@ try {
       await wait(
         "document.querySelector('#side-role')?.textContent==='PC di proiezione'",
       );
+      if (route === "/postazione" && remote)
+        await wait("document.querySelector('#pair-qr')?.naturalWidth===256");
+      if (
+        width === 390 &&
+        ["/postazione", "/diretta", "/aspetto"].includes(route)
+      )
+        await screen("06-mobile-" + route.slice(1));
       assert.ok(
         (await run("document.documentElement.scrollWidth <= innerWidth")).value,
         route + " at " + width,

@@ -19,6 +19,18 @@ func readConfig(name string) (Config, error) {
 	if c.Project.Name == "" {
 		return c, errors.New("il documento non contiene un progetto")
 	}
+	// Before 0.8 the room shared one cover across all saved shows.
+	if cover := c.Appearance.Cover; cover != "" {
+		if c.Project.Film != "" && c.Project.Cover == "" {
+			c.Project.Cover = cover
+		}
+		for i := range c.Library {
+			if c.Library[i].Cover == "" {
+				c.Library[i].Cover = cover
+			}
+		}
+		c.Appearance.Cover = ""
+	}
 	return c, nil
 }
 func (app *App) restoreConfig() error {

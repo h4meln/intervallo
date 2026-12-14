@@ -131,7 +131,7 @@ func roomIconIndex(key string) int {
 type Appearance struct {
 	RoomIcon                     string
 	Room, Theme, Accent, Density string
-	Cover                        string
+	Cover                        string `json:"Cover,omitempty"`
 	Widgets                      []Widget
 }
 
@@ -244,15 +244,49 @@ func (app *App) studioAPI(w http.ResponseWriter, r *http.Request, local bool) bo
 			break
 		}
 		next := app.config
-		if a.Cover != "" {
-			file, err := app.resolve(a.Cover)
-			if err != nil || mediaKind(file) != "image" {
-				reject(w, 400, errors.New("Scegli una copertina disponibile nelle cartelle della sala."))
-				return true
-			}
-		}
+		a.Cover = ""
 		next.Appearance = a
 		err = app.save(next)
+	case "POST /api/studio/unpair-all":
+		if !local {
+			reject(w, 403, errors.New("Rimuovi le associazioni dal PC di proiezione."))
+			return true
+		}
+		next := app.config
+		next.Devices = nil
+		err = app.save(next)
+		if err == nil {
+			app.previewToken = token(32)
+		}
+	case "POST /api/studio/delete":
+		var input struct{ ID, Base string }
+		if err = decode(&input); err != nil {
+			break
+		}
+		list := app.config.projects()
+		i := slices.IndexFunc(list, func(p Project) bool { return p.ID == input.ID })
+		if input.ID == "" || i < 0 {
+			reject(w, 404, errors.New("Proiezione già rimossa o non disponibile."))
+			return true
+		}
+		selected := input.ID == app.config.Project.ID
+		if selected && app.running() {
+			reject(w, 409, errors.New("Ferma la proiezione prima di eliminarla."))
+			return true
+		}
+		if revision(list[i]) != input.Base {
+			reject(w, 409, errors.New("La proiezione è cambiata. Riapri l’archivio prima di eliminarla."))
+			return true
+		}
+		next := app.config
+		next.Library = slices.Delete(list, i, i+1)
+		if selected {
+			next.Project = Project{Name: "Prima proiezione", Cut: 60, OpeningSeconds: 5, LoopSeconds: 20}
+		}
+		err = app.save(next)
+		if err == nil && selected {
+			app.state = State{Phase: "idle"}
+		}
 	case "POST /api/studio/display":
 		if !local {
 			reject(w, 403, errors.New("Scegli lo schermo dal PC di proiezione."))
@@ -319,9 +353,10 @@ func (app *App) studioAPI(w http.ResponseWriter, r *http.Request, local bool) bo
 // rechecks the live state and the editor revision immediately before commit.
 func (app *App) verifyAndSave(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		Project Project
-		Base    string
-		DraftID string
+		Project      Project
+		Base         string
+		DraftID      string
+		SelectedOnly bool
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&input); err != nil {
 		reject(w, 400, errors.New("Progetto non leggibile."))
@@ -332,7 +367,7 @@ func (app *App) verifyAndSave(w http.ResponseWriter, r *http.Request) {
 	catalog := app.catalog()
 	screen := app.config.Display
 	app.Unlock()
-	if err := catalog.validate(p); err != nil {
+	if err := catalog.validateForSave(p); err != nil {
 		reject(w, 400, err)
 		return
 	}
@@ -362,6 +397,10 @@ func (app *App) verifyAndSave(w http.ResponseWriter, r *http.Request) {
 	defer app.Unlock()
 	if app.running() {
 		reject(w, 409, errors.New("Ferma prima la proiezione in corso."))
+		return
+	}
+	if input.SelectedOnly && (p.ID == "" || p.ID != app.config.Project.ID) {
+		reject(w, 409, errors.New("La proiezione selezionata è cambiata. Controlla la scaletta in panoramica."))
 		return
 	}
 	if p.ID == "" {

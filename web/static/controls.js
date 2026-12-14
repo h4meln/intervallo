@@ -1,3 +1,5 @@
+import { icon } from "./core.js";
+
 export function stepper(name, value, min, max, unit, onInput) {
   const box = document.createElement("div");
   box.className = "unit-stepper";
@@ -20,7 +22,7 @@ export function stepper(name, value, min, max, unit, onInput) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "round-control";
-    b.textContent = sign > 0 ? "+" : "−";
+    b.innerHTML = icon(sign > 0 ? "plus" : "minus");
     b.setAttribute("aria-label", label + " · " + name);
     b.onclick = () => {
       input.value = Math.max(

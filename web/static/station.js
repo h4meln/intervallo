@@ -6,6 +6,7 @@ boot(async (data, access) => {
       ? "Pronto · " + result.detail
       : result.detail;
     $("#get-vlc").hidden = result.ready;
+    $("#engine").classList.toggle("ready", result.ready);
   }
   $("#verify-engine").onclick = (e) => action(e.currentTarget, engine);
   await engine();
@@ -19,6 +20,7 @@ boot(async (data, access) => {
             "Chiudere la regia?",
             "I dispositivi collegati verranno disconnessi. Per riaprire la regia potrai avviare di nuovo Intervallo Studio.",
             "Chiudi regia",
+            "power",
           ))
         )
           return;
@@ -27,7 +29,7 @@ boot(async (data, access) => {
           '<section class="panel"><h1>Regia chiusa</h1><p>Puoi chiudere questa scheda. Per una nuova proiezione, avvia Intervallo Studio sul PC di sala.</p></section>';
       });
     box.innerHTML =
-      '<p>Apri questo indirizzo sul secondo dispositivo, poi inserisci il PIN.</p><p class="pin">' +
+      '<p>Inquadra il QR da un telefono sulla stessa rete o apri l’indirizzo sul secondo PC.</p><small>PIN di associazione</small><p class="pin">' +
       esc(access.pin) +
       "</p>";
     const urls = access.urls || [];
@@ -40,7 +42,7 @@ boot(async (data, access) => {
       const section = document.createElement("div");
       section.className = "pairing";
       section.innerHTML =
-        '<img id="pair-qr" width="148" height="148" alt="QR per aprire il telecomando sul telefono"><div><label>Indirizzo della sala<select id="pair-address"></select></label><p>Inquadra il QR con la fotocamera oppure copia l’indirizzo sul secondo PC.</p><button class="button" id="copy-address">Copia indirizzo</button></div>';
+        '<img id="pair-qr" width="148" height="148" alt="QR per aprire il telecomando sul telefono"><div><label>Indirizzo della sala<select id="pair-address"></select></label><p>Lo stesso browser ricorderà la sala anche dopo il riavvio.</p><button class="button" id="copy-address"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#copy"></use></svg>Copia indirizzo</button></div>';
       box.append(section);
       const field = $("#pair-address");
       urls.forEach((url) => field.add(new Option(url, url)));
@@ -58,6 +60,25 @@ boot(async (data, access) => {
         }
       };
     }
+    const forget = document.createElement("button");
+    forget.className = "button subtle forget-devices";
+    forget.innerHTML =
+      '<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#unlink"></use></svg>Rimuovi associazioni';
+    forget.onclick = () =>
+      action(forget, async () => {
+        if (
+          !(await confirmAction(
+            "Rimuovere le associazioni?",
+            "I browser associati dovranno inserire nuovamente il PIN.",
+            "Rimuovi associazioni",
+            "unlink",
+          ))
+        )
+          return;
+        await api("studio/unpair-all", {});
+        notice("Associazioni rimosse.");
+      });
+    box.append(forget);
   } else {
     box.innerHTML =
       "<p>Questo dispositivo è associato. Indirizzo e PIN sono visibili sul PC di proiezione.</p>";
@@ -92,7 +113,14 @@ boot(async (data, access) => {
     });
   function roots(list) {
     $("#roots").innerHTML = list.length
-      ? list.map((r) => "<li>" + esc(r) + "</li>").join("")
+      ? list
+          .map(
+            (r) =>
+              '<li><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#folder"></use></svg>' +
+              esc(r) +
+              "</li>",
+          )
+          .join("")
       : "<li>Nessuna cartella autorizzata. Puoi già importare file durante la preparazione.</li>";
   }
   roots(data.roots);

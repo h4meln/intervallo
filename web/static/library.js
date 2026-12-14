@@ -9,6 +9,9 @@ import {
   duration,
   intervalDuration,
   freshDraft,
+  forgetProjectDraft,
+  confirmAction,
+  notice,
   demo,
 } from "./core.js";
 boot(async (data) => {
@@ -30,7 +33,7 @@ boot(async (data) => {
       host.innerHTML =
         '<section class="panel empty"><span class="tile-icon">' +
         icon("archive") +
-        '</span><h2>Il tuo archivio è pronto</h2><p>Qui ritroverai le proiezioni salvate. Per familiarizzare con i comandi puoi aprire la demo inclusa.</p><button class="button" id="demo">Esplora la demo</button></section>';
+        '</span><h2>Il tuo archivio è pronto</h2><p>Qui ritroverai le proiezioni salvate. Per familiarizzare con i comandi puoi aprire la demo inclusa.</p><button class="button" id="demo"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#test"></use></svg>Esplora la demo</button></section>';
       $("#demo").onclick = (e) => action(e.currentTarget, demo);
       return;
     }
@@ -56,8 +59,8 @@ boot(async (data) => {
         duration(p.Cut) +
         " · Pausa " +
         duration(intervalDuration(p)) +
-        '</p><div class="actions"><button class="button primary">Apri telecomando</button><button class="button">Modifica</button><button class="button subtle">Duplica</button></div>';
-      const [open, change, copy] = card.querySelectorAll("button");
+        '</p><div class="actions"><button class="button primary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#live"></use></svg>Apri telecomando</button><button class="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#edit"></use></svg>Modifica</button><button class="button subtle"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#copy"></use></svg>Duplica</button><button class="button danger-quiet" data-delete><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#trash"></use></svg>Elimina</button></div>';
+      const [open, change, copy, remove] = card.querySelectorAll("button");
       open.disabled = active(data.state) && !selected;
       change.disabled = copy.disabled = active(data.state);
       open.onclick = () =>
@@ -67,6 +70,33 @@ boot(async (data) => {
         });
       change.onclick = () => action(change, () => edit(p, false));
       copy.onclick = () => action(copy, () => edit(p, true));
+      remove.disabled = selected && active(data.state);
+      remove.onclick = () =>
+        action(remove, async () => {
+          const record = await api(
+            "studio/project?id=" + encodeURIComponent(p.ID),
+          );
+          if (
+            !(await confirmAction(
+              "Eliminare «" + record.project.Name + "»?",
+              "La proiezione verrà rimossa dall’archivio. I file del film e dell’intervallo resteranno nelle cartelle della sala.",
+              "Elimina proiezione",
+              "trash",
+            ))
+          )
+            return;
+          await api("studio/delete", { ID: p.ID, Base: record.revision });
+          forgetProjectDraft(p.ID);
+          list.splice(
+            list.findIndex((item) => item.ID === p.ID),
+            1,
+          );
+          data = await api("status");
+          $("#search-label").hidden = list.length < 2;
+          if (list.length < 2) $("#search").value = "";
+          draw();
+          notice("Proiezione eliminata.");
+        });
       host.append(card);
     }
   }

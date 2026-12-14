@@ -21,6 +21,7 @@ import (
 
 type CardDesign struct{ Title, Subtitle, Style string }
 type Project struct {
+	Cover                                           string    `json:"Cover,omitempty"`
 	Sequence                                        []Segment `json:",omitempty"`
 	AutoResume                                      bool      `json:",omitempty"`
 	CutMillis                                       int       `json:",omitempty"`
@@ -30,6 +31,7 @@ type Project struct {
 	Cut, OpeningSeconds, LoopSeconds, ResumeSeconds int
 }
 type Config struct {
+	Devices    map[string]int64 `json:"Devices,omitempty"`
 	Linked     map[string]string
 	Library    []Project
 	Appearance Appearance
@@ -212,7 +214,7 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/api/access" && r.Method == "GET" {
-		payload := map[string]any{"local": local}
+		payload := map[string]any{"local": local, "paired": local || app.knownDevice(r)}
 		if local {
 			payload["urls"] = app.localURLs
 			payload["pin"] = app.pin
@@ -220,7 +222,11 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 		answer(w, payload)
 		return
 	}
-	if !local && subtle.ConstantTimeCompare([]byte(strings.ToUpper(r.Header.Get("X-Pin"))), []byte(app.pin)) != 1 {
+	if r.Method == "POST" && r.URL.Path == "/api/pair" {
+		app.pairDevice(w, r)
+		return
+	}
+	if !local && !app.knownDevice(r) && subtle.ConstantTimeCompare([]byte(strings.ToUpper(r.Header.Get("X-Pin"))), []byte(app.pin)) != 1 {
 		w.Header().Set("Content-Type", "application/json")
 		reject(w, 401, errors.New("Inserisci il PIN mostrato sul PC host."))
 		return
@@ -332,7 +338,7 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 		if err = decode(&project); err != nil {
 			break
 		}
-		if err = app.validate(project); err != nil {
+		if err = app.catalog().validateForSave(project); err != nil {
 			break
 		}
 		if project.ID == "" {
@@ -407,6 +413,13 @@ func mediaKind(name string) string {
 }
 
 func (app *App) validate(p Project) error { return app.catalog().validate(p) }
+func (catalog mediaCatalog) validateForSave(p Project) error {
+	if p.Cover != "" && catalog.checkAsset(p.Cover, "image") != nil {
+		return errors.New("Scegli una copertina disponibile o ripristina quella inclusa.")
+	}
+	return catalog.validate(p)
+}
+
 func (catalog mediaCatalog) validate(p Project) error {
 	if strings.TrimSpace(p.Name) == "" || len(p.Name) > 120 || p.Cut < 0 || p.Cut > 86400 || p.cutMS() < 1 || p.cutMS() > 86400000 ||
 		p.CutMillis < 0 || p.CutMillis >= 1000 || (p.Sequence == nil && (p.OpeningSeconds < 1 || p.OpeningSeconds > 86400 || p.LoopSeconds < 1 || p.LoopSeconds > 86400 ||

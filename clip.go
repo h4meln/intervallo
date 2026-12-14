@@ -13,9 +13,12 @@ import (
 // The media element cannot attach the operator's PIN header to byte-range requests.
 // Its separate, host-only session cookie authorizes preview playback on this route.
 func (app *App) serveClip(w http.ResponseWriter, r *http.Request, local bool) {
-	if !local {
+	if !local && !app.knownDevice(r) {
 		cookie, err := r.Cookie("studio-preview")
-		if err != nil || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(app.previewToken)) != 1 {
+		app.Lock()
+		expected := app.previewToken
+		app.Unlock()
+		if err != nil || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(expected)) != 1 {
 			http.Error(w, "Associa prima il dispositivo alla sala.", http.StatusUnauthorized)
 			return
 		}

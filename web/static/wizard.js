@@ -16,6 +16,7 @@ import {
   notice,
   runList,
 } from "./core.js";
+import { picture } from "./branding.js";
 import { findScene } from "./preview.js";
 import { pickFile } from "./media.js";
 import { intervalPage } from "./sequence-editor.js";
@@ -40,6 +41,28 @@ function nextForm(handler) {
   };
 }
 async function filmPage() {
+  function paintCover() {
+    picture($("#cover-preview"), project.Cover || "");
+    $("#reset-cover").disabled = !project.Cover;
+  }
+  $("#choose-cover").onclick = (e) =>
+    action(e.currentTarget, async () => {
+      const file = await pickFile(
+        "image",
+        "Scegli la copertina della proiezione",
+      );
+      if (file) {
+        project.Cover = file.Path;
+        persist();
+        paintCover();
+      }
+    });
+  $("#reset-cover").onclick = () => {
+    project.Cover = "";
+    persist();
+    paintCover();
+  };
+  paintCover();
   const name = $("#name");
   name.value = project.Name;
   name.oninput = () => {
@@ -58,9 +81,8 @@ async function filmPage() {
       : stationAccess.local
         ? "Apri il file originale da questo PC o scegli dalle cartelle della sala."
         : "Carica un film dal tuo dispositivo o scegli dalle cartelle della sala.";
-    $("#pick-film").textContent = project.Film
-      ? "Cambia film"
-      : "Scegli il film";
+    $("#pick-film").innerHTML =
+      icon("folder") + (project.Film ? "Cambia film" : "Scegli il film");
     $("#duration-info").textContent = draft.length
       ? "Durata del film · " + duration(draft.length)
       : project.Film

@@ -300,7 +300,7 @@ export function designCard(role, existing, room) {
   };
   const dialog = modal(
     "Personalizza il cartello",
-    '<canvas id="canvas" class="card-preview" width="1280" height="720"></canvas><form id="design-form" class="stack"><label>Titolo del cartello<input id="card-title" maxlength="64" required></label><label>Seconda riga<input id="card-sub" maxlength="100"></label><label>Stile<select id="card-style"><option value="notte">Velluto verde</option><option value="sipario">Sipario</option><option value="inchiostro">Inchiostro</option></select></label><p id="design-error" role="status"></p><button class="button primary">Usa questo cartello</button></form>',
+    '<canvas id="canvas" class="card-preview" width="1280" height="720"></canvas><form id="design-form" class="stack"><label>Titolo del cartello<input id="card-title" maxlength="64" required></label><label>Seconda riga<input id="card-sub" maxlength="100"></label><label>Stile<select id="card-style"><option value="notte">Velluto verde</option><option value="sipario">Sipario</option><option value="inchiostro">Inchiostro</option></select></label><p id="design-error" role="status"></p><button class="button primary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#check"></use></svg>Usa questo cartello</button></form>',
   );
   let result = null;
   for (const [selector, key] of [

@@ -1,4 +1,4 @@
-import { $, api, duration, modal } from "./core.js";
+import { $, api, duration, modal, icon } from "./core.js";
 import { previewFrames } from "./preview-frames.js";
 
 const stamp = (t) => {
@@ -13,9 +13,9 @@ export function findScene(project, setCut) {
     "Trova la scena nel film",
     `
     <div class="scene-deck"><div class="scene-screen"><video id="film-preview" playsinline preload="auto"></video><div id="scrub-still" hidden aria-hidden="true"><canvas></canvas><span></span></div><span id="scene-wait" hidden>Caricamento…</span><output id="scene-time">00:00,000</output></div>
-    <div class="scene-transport"><button type="button" class="button" id="scene-play" disabled>Riproduci</button><div class="scrub-area"><div id="hover-frame" hidden aria-hidden="true"><canvas width="192" height="108"></canvas><span></span></div><input id="scene-scrub" type="range" min="0" max="1" step=".001" value="0" aria-label="Posizione nel film" disabled></div><button type="button" class="button" id="scene-audio" disabled>Silenzia</button></div></div>
+    <div class="scene-transport"><button type="button" class="button" id="scene-play" disabled><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#play"></use></svg>Riproduci</button><div class="scrub-area"><div id="hover-frame" hidden aria-hidden="true"><canvas width="192" height="108"></canvas><span></span></div><input id="scene-scrub" type="range" min="0" max="1" step=".001" value="0" aria-label="Posizione nel film" disabled></div><button type="button" class="button" id="scene-audio" disabled><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#mute"></use></svg>Silenzia</button></div></div>
     <div id="filmstrip" aria-label="Anteprime delle scene"></div><p id="preview-status" class="dialog-status" role="status">Apertura del film…</p>
-    <div class="scene-tools"><div class="actions"><button type="button" class="button" id="earlier" disabled>−1 s</button><button type="button" class="button" id="later" disabled>+1 s</button><button type="button" class="button" id="midpoint" disabled>Metà esatta</button></div><button type="button" class="button primary" id="use-frame" disabled>Usa questo punto</button></div>`,
+    <div class="scene-tools"><div class="actions"><button type="button" class="button" id="earlier" disabled><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#rewind"></use></svg>−1 s</button><button type="button" class="button" id="later" disabled><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#forward"></use></svg>+1 s</button><button type="button" class="button" id="midpoint" disabled><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#target"></use></svg>Metà esatta</button></div><button type="button" class="button primary" id="use-frame" disabled><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#check"></use></svg>Usa questo punto</button></div>`,
   );
   const video = $("#film-preview"),
     play = $("#scene-play"),
@@ -55,7 +55,10 @@ export function findScene(project, setCut) {
     earlier.disabled = !length || current <= 0;
     later.disabled = !length || current >= length - 0.001;
     mid.disabled = !length;
-    play.textContent = video.paused ? "Riproduci" : "Pausa";
+    if (play.dataset.paused !== String(video.paused)) {
+      play.dataset.paused = String(video.paused);
+      play.innerHTML = video.paused ? icon("play") + "Riproduci" : icon("pause") + "Pausa";
+    }
   }
   function waitIndicator(on) {
     clearTimeout(waitTimer);
@@ -212,7 +215,7 @@ export function findScene(project, setCut) {
   };
   audio.onclick = () => {
     video.muted = !video.muted;
-    audio.textContent = video.muted ? "Attiva audio" : "Silenzia";
+    audio.innerHTML = video.muted ? icon("volume") + "Attiva audio" : icon("mute") + "Silenzia";
   };
   scrub.onpointerdown = (e) => {
     dragging = true;

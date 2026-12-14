@@ -37,14 +37,14 @@ def block(name, value=b"", kind=1, children=()):
     return struct.pack("<H", len(data)) + data[2:]
 
 metadata = {"FileDescription":"Intervallo Studio · Regia di proiezione", "ProductName":"Intervallo Studio",
-            "FileVersion":"0.7.1", "ProductVersion":"0.7.1", "OriginalFilename":"Intervallo-Studio.exe"}
+            "FileVersion":"0.8.0", "ProductVersion":"0.8.0", "OriginalFilename":"Intervallo-Studio.exe"}
 table = block("041004B0", children=[block(k, utf16(v)) for k,v in metadata.items()])
-fixed = struct.pack("<13I", 0xFEEF04BD,0x10000,7,0x10000,7,0x10000,0x3f,0,0x40004,1,0,0,0)
+fixed = struct.pack("<13I", 0xFEEF04BD,0x10000,8,0,8,0,0x3f,0,0x40004,1,0,0,0)
 version = block("VS_VERSION_INFO",fixed,0,[block("StringFileInfo",children=[table]),
                 block("VarFileInfo",children=[block("Translation",struct.pack("<HH",0x410,1200),0)])])
 manifest=b'''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-<assemblyIdentity name="Intervallo.Studio" version="0.7.1.0" processorArchitecture="amd64" type="win32"/>
+<assemblyIdentity name="Intervallo.Studio" version="0.8.0.0" processorArchitecture="amd64" type="win32"/>
 <dependency><dependentAssembly><assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/></dependentAssembly></dependency>
 <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security></trustInfo></assembly>'''
 kernel=ctypes.WinDLL("kernel32",use_last_error=True)

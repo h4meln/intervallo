@@ -9,9 +9,15 @@ import {
   widgetNames,
 } from "./core.js";
 
-import { pickFile } from "./media.js";
-import { picture } from "./branding.js";
+import { tiles } from "./dashboard.js";
+import { grip, reorderList } from "./reorder.js";
 
+const glyph = { show: "film", sequence: "list", connection: "network" };
+const descriptions = {
+  show: "Titolo, stacco e durata dell’intervallo",
+  sequence: "Ordine dei contenuti in sala",
+  connection: "Accesso al telecomando dalla rete locale",
+};
 const presets = {
   completo: [
     ["show", "wide", true],
@@ -29,7 +35,7 @@ const presets = {
     ["connection", "normal", false],
   ],
 };
-boot((data) => {
+boot((data, access) => {
   const a = structuredClone(data.appearance);
   const choices = $("#icona-sala");
   choices.querySelector('input[value="' + a.RoomIcon + '"]').checked = true;
@@ -37,43 +43,15 @@ boot((data) => {
     a.RoomIcon = event.target.value;
     appearance(a);
   };
-  function cover() {
-    picture($("#cover-preview"), a.Cover || "");
-    $("#reset-cover").disabled = !a.Cover;
-  }
-  $("#choose-cover").onclick = (e) =>
-    action(e.currentTarget, async () => {
-      const file = await pickFile("image", "Scegli la copertina della sala");
-      if (file) {
-        a.Cover = file.Path;
-        cover();
-      }
-    });
-  $("#reset-cover").onclick = () => {
-    a.Cover = "";
-    cover();
-  };
-  cover();
   function preview() {
-    const view = $("#layout-preview");
-    view.innerHTML =
-      a.Widgets.filter((w) => w.Visible)
-        .map(
-          (w) =>
-            '<div class="layout-mini ' +
-            (w.Size === "wide" ? "wide" : "") +
-            '">' +
-            icon(
-              { show: "film", sequence: "list", connection: "network" }[w.Key],
-            ) +
-            "<strong>" +
-            esc(w.Title || widgetNames[w.Key]) +
-            "</strong></div>",
-        )
-        .join("") ||
-      "<p>La panoramica mostrerà solo la proiezione in copertina.</p>";
-    $("#mini-room").textContent = a.Room || "La tua sala";
+    if ($(".layout-proof").open)
+      $("#layout-preview").innerHTML = tiles(
+        { ...data, appearance: a },
+        access,
+        { preview: true },
+      );
   }
+  $(".layout-proof").ontoggle = preview;
   for (const key of ["Room", "Theme", "Accent", "Density"]) {
     const field = $("#" + key.toLowerCase());
     field.value = a[key];
@@ -83,12 +61,14 @@ boot((data) => {
       preview();
     };
   }
-  let dragged = "";
   function reorder(from, to) {
     if (from < 0 || to < 0 || from === to) return;
     const [widget] = a.Widgets.splice(from, 1);
     a.Widgets.splice(to, 0, widget);
     draw();
+    $("#widget-editor")
+      .children[to]?.querySelector(".drag-grip")
+      ?.focus({ preventScroll: true });
   }
   function draw() {
     $("#widget-editor").replaceChildren(
@@ -98,21 +78,24 @@ boot((data) => {
         row.dataset.key = w.Key;
         const name = widgetNames[w.Key];
         row.innerHTML =
-          '<div class="widget-settings"><label class="show-widget"><input type="checkbox" ' +
-          (w.Visible ? "checked" : "") +
-          ">" +
+          '<div class="widget-line">' +
+          grip(name) +
+          '<span class="tile-icon">' +
+          icon(glyph[w.Key]) +
+          "</span><div><strong>" +
           name +
-          '</label><label class="alias">Titolo del riquadro<input maxlength="48" placeholder="' +
+          "</strong><small>" +
+          descriptions[w.Key] +
+          '</small></div><label class="show-widget"><input type="checkbox" aria-label="Mostra ' +
+          name +
+          '" ' +
+          (w.Visible ? "checked" : "") +
+          '><span>Visibile</span></label></div><div class="widget-fields"><label class="alias">Titolo del riquadro<input maxlength="48" placeholder="' +
           esc(name) +
           '" value="' +
           esc(w.Title || "") +
-          '"></label></div><select aria-label="Larghezza ' +
-          name +
-          '"><option value="normal">Mezza riga</option><option value="wide">Riga intera</option></select><div class="button-row-end"><button type="button" class="icon-btn" aria-label="Sposta ' +
-          name +
-          ' prima">↑</button><button type="button" class="icon-btn" aria-label="Sposta ' +
-          name +
-          ' dopo">↓</button><span class="grip" draggable="true" title="Trascina per riordinare" aria-hidden="true">⠿</span></div>';
+          '"></label><label>Larghezza<select><option value="normal">Mezza riga</option><option value="wide">Riga intera</option></select></label></div>';
+        row.classList.toggle("widget-off", !w.Visible);
         const size = row.querySelector("select");
         size.value = w.Size;
         size.onchange = () => {
@@ -121,35 +104,13 @@ boot((data) => {
         };
         row.querySelector("input[type=checkbox]").onchange = (e) => {
           w.Visible = e.target.checked;
+          row.classList.toggle("widget-off", !w.Visible);
           preview();
         };
         row.querySelector(".alias input").oninput = (e) => {
           w.Title = e.target.value;
           preview();
         };
-        const [up, down] = row.querySelectorAll("button");
-        up.disabled = i === 0;
-        down.disabled = i === a.Widgets.length - 1;
-        up.onclick = () => reorder(i, i - 1);
-        down.onclick = () => reorder(i, i + 1);
-        row.querySelector(".grip").ondragstart = (e) => {
-          dragged = w.Key;
-          e.dataTransfer.setData("text/plain", w.Key);
-          e.dataTransfer.effectAllowed = "move";
-        };
-        row.ondragover = (e) => {
-          if (dragged) e.preventDefault();
-        };
-        row.ondrop = (e) => {
-          if (!dragged) return;
-          e.preventDefault();
-          reorder(
-            a.Widgets.findIndex((x) => x.Key === dragged),
-            i,
-          );
-          dragged = "";
-        };
-        row.ondragend = () => (dragged = "");
         return row;
       }),
     );
@@ -164,6 +125,7 @@ boot((data) => {
     }));
     draw();
   }
+  reorderList($("#widget-editor"), ".widget-row", reorder);
   draw();
   $("#defaults").onclick = () => preset("completo");
   $("#apply-preset").onclick = () => preset($("#preset").value);

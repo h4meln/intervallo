@@ -19,6 +19,7 @@ export async function picture(element, key) {
     entry.url = url;
     element.style.backgroundImage = 'url("' + url + '")';
   } catch {
+    if (previews.get(element) !== entry) return;
     element.style.removeProperty("background-image");
   }
 }

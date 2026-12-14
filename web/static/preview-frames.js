@@ -1,4 +1,4 @@
-import { $, duration } from "./core.js";
+import { $, duration, icon } from "./core.js";
 
 // One secondary decoder services the five timeline samples and the hover preview.
 // During playback or a drag, only previously decoded frames are painted.
@@ -101,7 +101,7 @@ export function previewFrames(url, length, jump, busy, stamp) {
       time = document.createElement("span");
     b.type = "button";
     b.title = "Vai a " + stamp(sample.time);
-    time.textContent = duration(Math.floor(sample.time));
+    time.innerHTML = icon("target") + duration(Math.floor(sample.time));
     b.append(time);
     b.onclick = () => jump(sample.time);
     strip.append(b);

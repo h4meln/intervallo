@@ -10,6 +10,7 @@ import {
   confirmAction,
   notice,
   baseName,
+  icon,
 } from "./core.js";
 
 let latest,
@@ -18,8 +19,8 @@ let latest,
   phaseBefore = "";
 const standard = {
   idle: [
-    ["test", "Prova lo stacco"],
     ["start", "Avvia dall’inizio"],
+    ["test", "Prova lo stacco"],
   ],
   first: [["break", "Anticipa intervallo"]],
   opening: [["closing", "Passa alla ripresa"]],
@@ -45,7 +46,23 @@ const standard = {
 function controlButton(host, command, label, style, p, s) {
   const b = document.createElement("button");
   b.className = "button " + style;
-  b.textContent = label;
+  const glyph = {
+    start: "play",
+    test: "test",
+    break: "break",
+    closing: "next",
+    resume: "play",
+    next: "next",
+    shorten: "minus",
+    extend: "plus",
+    back10: "rewind",
+    forward10: "forward",
+    play: "play",
+    pause: "pause",
+    stop: "stop",
+  }[command];
+  b.innerHTML = icon(glyph);
+  b.append(label);
   b.disabled = busy;
   b.dataset.command = command;
   b.onclick = async () => {
@@ -56,6 +73,7 @@ function controlButton(host, command, label, style, p, s) {
         "Fermare la proiezione?",
         "Lo schermo di proiezione si chiuderà.",
         "Ferma proiezione",
+        "stop",
       ))
     )
       return;
@@ -146,7 +164,7 @@ function paint(data) {
     bar.value = bar.max - left;
   }
   const cue = {
-    idle: "La prova comincia cinque secondi prima dello stacco.",
+    idle: "Avvia il film per il pubblico oppure prova gli ultimi cinque secondi prima dello stacco.",
     first: "Lo stacco avverrà automaticamente al punto scelto.",
     opening: "Il cartello di apertura è in proiezione.",
     loop: "Puoi regolare il tempo o passare alla ripresa.",
@@ -189,7 +207,7 @@ function paint(data) {
   for (const host of [controls, transport, stop]) host.replaceChildren();
   if (!has)
     controls.innerHTML =
-      '<a class="button light" href="/prepara/film">Prepara proiezione</a>';
+      '<a class="button light" href="/prepara/film"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#film"></use></svg>Prepara proiezione</a>';
   else {
     for (const [i, [cmd, label]] of (standard[key] || []).entries()) {
       if (s.Paused && cmd === "break") continue;
@@ -203,7 +221,7 @@ function paint(data) {
             ? "Riprendi film ora"
             : "Passa all’attesa"
           : label,
-        i === 0 ? "light" : "secondary",
+        i === 0 ? "primary" : "subtle",
         p,
         s,
       );
@@ -223,17 +241,10 @@ function paint(data) {
           s,
         );
     if (active(s)) {
-      controlButton(
-        stop,
-        "show-screen",
-        "Porta la proiezione in primo piano",
-        "subtle",
-        p,
-        s,
-      );
-      controlButton(stop, "stop", "Ferma proiezione", "", p, s);
+      controlButton(stop, "stop", "Ferma proiezione", "danger-quiet", p, s);
     }
   }
+  $("#command-panel").hidden = !controls.childElementCount;
   $("#rundown").innerHTML = has
     ? runList(p, key, s.SegmentIndex)
     : "La sequenza sarà visibile dopo il salvataggio.";

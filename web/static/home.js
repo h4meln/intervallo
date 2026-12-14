@@ -1,22 +1,23 @@
 import {
   $,
-  esc,
+  api,
   icon,
-  boot,
   action,
+  boot,
   active,
-  duration,
-  intervalDuration,
-  widgetNames,
-  runList,
-  demo,
   phases,
   readDraft,
   watch,
+  demo,
+  notice,
 } from "./core.js";
 import { picture } from "./branding.js";
+import { tiles } from "./dashboard.js";
+import { grip, reorderList } from "./reorder.js";
+import { editSequence, moveSegment } from "./plan.js";
 boot((initial, access) => {
-  let previous;
+  let previous,
+    saving = false;
   function render(data) {
     const signature = JSON.stringify([
       data.revision,
@@ -26,13 +27,25 @@ boot((initial, access) => {
       data.state.Paused,
       data.appearance,
     ]);
-    if (signature === previous) return;
+    if (saving || signature === previous) return;
     previous = signature;
-    picture($(".hero"), data.appearance.Cover || "");
+    picture($(".hero"), data.project.Cover || "");
     const p = data.project,
       has = Boolean(p.Film),
       playing = active(data.state);
     const draft = readDraft();
+    $("#hero-state").textContent = playing
+      ? data.state.Rehearsal
+        ? "Prova in sala"
+        : "In proiezione"
+      : has
+        ? "Proiezione selezionata"
+        : "Preparazione";
+    $("#hero-title").textContent = "Prepara la tua prima proiezione.";
+    $("#hero-sub").textContent =
+      "Scegli il film e decidi quando fare intervallo.";
+    $("#hero-action").href = "/prepara/film";
+    $("#hero-action").innerHTML = icon("plus") + "Prepara proiezione";
     if (playing || has) {
       $("#hero-title").textContent = playing
         ? data.state.Rehearsal
@@ -44,79 +57,54 @@ boot((initial, access) => {
           " · Apri il telecomando per controllare la sala."
         : "Proiezione selezionata. Puoi provare lo stacco o avviare il film dal telecomando.";
       $("#hero-action").href = "/diretta";
-      $("#hero-action").innerHTML = "Apri telecomando " + icon("arrow");
+      $("#hero-action").innerHTML = icon("live") + "Apri telecomando";
     } else if (draft?.p?.Film) {
       $("#hero-title").textContent = "Riprendi la preparazione.";
       $("#hero-sub").textContent =
         draft.p.Name || "La tua bozza è pronta su questo dispositivo.";
-      $("#hero-action").textContent = "Continua la bozza";
+      $("#hero-action").innerHTML = icon("edit") + "Continua la bozza";
     }
     $("#demo").disabled = playing;
     $("#demo").onclick = (e) => action(e.currentTarget, demo);
-    const steps =
-      '<ol class="mini-steps"><li><b>1</b>Film e stacco</li><li><b>2</b>Intervallo</li><li><b>3</b>Verifica</li></ol>';
-    const widgets = {
-      show: [
-        icon("film"),
-        has
-          ? "<h3>" +
-            esc(p.Name) +
-            "</h3><p>Stacco a " +
-            duration(p.Cut) +
-            " · Pausa di " +
-            duration(intervalDuration(p)) +
-            '</p><a href="/diretta">Apri proiezione ' +
-            icon("arrow") +
-            "</a>"
-          : "<h3>La prima proiezione</h3>" +
-            steps +
-            '<a href="/prepara/film">Inizia la preparazione ' +
-            icon("arrow") +
-            "</a>",
-      ],
-      sequence: [
-        icon("list"),
-        has
-          ? runList(p, data.state.Phase, data.state.SegmentIndex)
-          : '<p>La sequenza comparirà qui dopo il salvataggio del primo film.</p><a href="/progetti">Apri le proiezioni ' +
-            icon("arrow") +
-            "</a>",
-      ],
-      connection: [
-        icon("network"),
-        "<h3>" +
-          (access.local
-            ? "Porta il telecomando in sala"
-            : "Telecomando collegato") +
-          "</h3><p>" +
-          (access.local
-            ? "Usa un secondo computer o un telefono collegato alla stessa rete."
-            : "I comandi vengono eseguiti sul PC di proiezione.") +
-          '</p><a href="/postazione">' +
-          (access.local ? "Indirizzo e PIN" : "Vedi postazione") +
-          " " +
-          icon("arrow") +
-          "</a>",
-      ],
-    };
-    $("#widgets").innerHTML =
-      data.appearance.Widgets.filter((w) => w.Visible)
-        .map(
-          (w) =>
-            '<article class="widget ' +
-            (w.Size === "wide" ? "wide" : "") +
-            '"><div class="widget-head"><span class="eyebrow">' +
-            esc(w.Title || widgetNames[w.Key]) +
-            '</span><span class="tile-icon">' +
-            widgets[w.Key][0] +
-            "</span></div>" +
-            widgets[w.Key][1] +
-            "</article>",
-        )
-        .join("") ||
-      '<a href="/aspetto">Aggiungi riquadri alla panoramica ' +
-        icon("arrow") +
-        "</a>";
+    const widgets = $("#widgets");
+    widgets.innerHTML = tiles(data, access, { grip });
+    const list = widgets.querySelector("[data-widget=sequence] .rundown");
+    if (list && !playing && list.querySelector(".drag-grip")) {
+      reorderList(list, "[data-segment]", async (from, to) => {
+        if (saving) return;
+        saving = true;
+        list.inert = true;
+        const plan = structuredClone(p);
+        editSequence(plan);
+        const timed = moveSegment(plan, from, to);
+        try {
+          await api("studio/save", {
+            Project: plan,
+            Base: data.revision,
+            SelectedOnly: true,
+          });
+          notice(
+            timed
+              ? "Ordine salvato. Il contenuto spostato dall’attesa ora dura 5 secondi."
+              : "Ordine della scaletta salvato.",
+          );
+        } catch (e) {
+          notice(e.message, true);
+        } finally {
+          saving = false;
+          list.inert = false;
+        }
+        try {
+          previous = "";
+          render(await api("status"));
+          widgets
+            .querySelectorAll(".drag-grip")
+            [to]?.focus({ preventScroll: true });
+        } catch (e) {
+          notice(e.message, true);
+        }
+      });
+    }
   }
   render(initial);
   watch(render);
