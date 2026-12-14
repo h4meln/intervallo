@@ -70,5 +70,23 @@ except BaseException:
     raise
 if not kernel.EndUpdateResourceW(handle,False): raise ctypes.WinError(ctypes.get_last_error())
 
+# UpdateResource can move Go's stripped .symtab when it inserts .rsrc.
+# Keep the COFF file pointer on its four-byte string table for PE readers.
+with Path(sys.argv[1]).open("r+b") as image:
+    image.seek(60)
+    pe = struct.unpack("<I", image.read(4))[0]
+    image.seek(pe + 4)
+    _, sections, _, table_offset, symbols, optional_size, _ = struct.unpack("<HHIIIHH", image.read(20))
+    if table_offset and symbols == 0:
+        image.seek(pe + 24 + optional_size)
+        for _ in range(sections):
+            header = image.read(40)
+            if header[:8].rstrip(b"\0") == b".symtab":
+                raw_offset = struct.unpack_from("<I", header, 20)[0]
+                if raw_offset != table_offset:
+                    image.seek(pe + 12)
+                    image.write(struct.pack("<I", raw_offset))
+                break
+
 if len(sys.argv)>2:
     Path(sys.argv[1]).replace(Path(sys.argv[2]))
