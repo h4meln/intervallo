@@ -1,0 +1,53 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+)
+
+func readConfig(name string) (Config, error) {
+	var c Config
+	raw, err := os.ReadFile(name)
+	if err != nil {
+		return c, err
+	}
+	if err = json.Unmarshal(raw, &c); err != nil {
+		return c, err
+	}
+	if c.Project.Name == "" {
+		return c, errors.New("il documento non contiene un progetto")
+	}
+	return c, nil
+}
+func (app *App) restoreConfig() error {
+	c, err := readConfig(app.configPath)
+	if err == nil {
+		app.config = c
+		return nil
+	}
+	if os.IsNotExist(err) {
+		if _, backupErr := os.Stat(app.configPath + ".bak"); os.IsNotExist(backupErr) {
+			return nil
+		}
+	}
+	previous, backupErr := readConfig(app.configPath + ".bak")
+	if backupErr != nil {
+		return fmt.Errorf("Impossibile leggere il progetto salvato in %s. %w", app.configPath, err)
+	}
+	app.config = previous
+	app.recovery = "La regia ha recuperato l’ultimo salvataggio leggibile. Verifica la proiezione selezionata prima di avviarla."
+	return nil
+}
+func writeAtomic(name string, data []byte) error {
+	temporary := name + ".tmp"
+	if err := os.WriteFile(temporary, data, 0600); err != nil {
+		return err
+	}
+	if err := os.Rename(temporary, name); err != nil {
+		_ = os.Remove(temporary)
+		return err
+	}
+	return nil
+}

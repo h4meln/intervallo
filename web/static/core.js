@@ -1,0 +1,402 @@
+import { enhanceSelects } from "./select.js";
+
+export const $ = (selector) => document.querySelector(selector);
+export const all = (selector) => [...document.querySelectorAll(selector)];
+export const baseName = (key) =>
+  (key || "").split("/").filter(Boolean).pop() || "";
+export const esc = (text) =>
+  String(text ?? "").replace(
+    /[&<>"']/g,
+    (char) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        char
+      ],
+  );
+export const icon = (name) =>
+  '<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#' +
+  name +
+  '"></use></svg>';
+export const duration = (sec) => {
+  const value = Math.max(0, Number(sec) || 0);
+  const parts = [Math.floor(value / 60) % 60, value % 60].map((n) =>
+    String(n).padStart(2, "0"),
+  );
+  if (value >= 3600) parts.unshift(String(Math.floor(value / 3600)));
+  return parts.join(":");
+};
+export const defaultProject = () => ({
+  ID: "",
+  Name: "",
+  Film: "",
+  Cut: 60,
+  Opening: "studio/Intervallo.jpg",
+  Closing: "studio/Ripresa.jpg",
+  Loop: "",
+  OpeningSeconds: 5,
+  LoopSeconds: 300,
+  ResumeSeconds: 0,
+  Cards: {},
+});
+export const active = (state) =>
+  !["idle", "done", "error"].includes(state.Phase);
+export const pin = () => sessionStorage.getItem("intervallo-pin") || "";
+export const widgetNames = {
+  show: "Proiezione selezionata",
+  sequence: "Sequenza",
+  connection: "Collegamento remoto",
+};
+export const phases = {
+  idle: "Pronto",
+  segment: "Intervallo",
+  holding: "In attesa della ripresa",
+  first: "Prima parte",
+  opening: "Cartello di apertura",
+  loop: "Intervallo",
+  closing: "Cartello di ripresa",
+  second: "Seconda parte",
+  done: "Proiezione terminata",
+  error: "Proiezione interrotta",
+};
+export function notice(text, error = false) {
+  const el = $("#notice");
+  el.textContent = text;
+  el.hidden = !text;
+  el.classList.toggle("error", error);
+  if (error) el.scrollIntoView({ block: "nearest" });
+}
+class ConnectionError extends Error {}
+
+export async function api(path, body, options = {}) {
+  const init = { headers: { "X-Pin": pin() }, cache: "no-store", ...options };
+  if (body !== undefined) {
+    init.method = "POST";
+    Object.assign(init.headers, {
+      "Content-Type": "application/json",
+      "X-Intervallo": "1",
+    });
+    init.body = JSON.stringify(body);
+  }
+  if (
+    !init.signal &&
+    (path === "status" || path === "access") &&
+    typeof AbortSignal.timeout === "function"
+  )
+    init.signal = AbortSignal.timeout(10000);
+  let response;
+  try {
+    response = await fetch("/api/" + path, init);
+  } catch (e) {
+    if (options.signal?.aborted) throw e;
+    throw new ConnectionError(
+      "Regia non raggiungibile. Verifica che Intervallo sia aperto sul PC di proiezione e che i dispositivi siano collegati alla stessa rete.",
+    );
+  }
+  if (response.status === 401 && location.pathname !== "/accesso") {
+    sessionStorage.setItem(
+      "studio-return",
+      location.pathname + location.search,
+    );
+    location.replace("/accesso");
+  }
+  const value = await response
+    .json()
+    .catch(() => ({ error: "Il server non ha completato la richiesta." }));
+  if (!response.ok) throw new Error(value.error || "Richiesta non riuscita.");
+  return value;
+}
+export async function action(button, work) {
+  if (button?.disabled) return;
+  if (button) button.disabled = true;
+  try {
+    await work();
+  } catch (e) {
+    notice(e.message, true);
+  } finally {
+    if (button?.isConnected) button.disabled = false;
+  }
+}
+export function appearance(a) {
+  if (!a) return;
+  for (const key of ["Theme", "Accent", "Density"])
+    document.documentElement.dataset[key.toLowerCase()] = a[key];
+  const src = "/static/sale/" + a.RoomIcon + ".png";
+  for (const el of all("[data-room-icon]")) {
+    if (el.getAttribute("src") !== src) el.src = src;
+  }
+  const favicon = $('link[rel="icon"]');
+  if (favicon.getAttribute("href") !== src) favicon.href = src;
+  all("[data-room]").forEach((el) => (el.textContent = a.Room));
+}
+export function markNav() {
+  const key = document.body.dataset.nav;
+  const item = $('#navigation [data-nav="' + key + '"]');
+  item?.setAttribute("aria-current", "page");
+  const menu = $("#menu"),
+    veil = $("#veil");
+  function toggle(on) {
+    document.body.classList.toggle("nav-open", on);
+    menu.setAttribute("aria-expanded", on);
+    veil.hidden = !on;
+    $(".surface").inert = on;
+    if (on) $("#navigation a").focus();
+    else menu.focus();
+  }
+  matchMedia("(max-width:760px)").addEventListener("change", () => {
+    if (document.body.classList.contains("nav-open")) toggle(false);
+  });
+  $("#sidebar").addEventListener("keydown", (e) => {
+    if (e.key !== "Tab" || !document.body.classList.contains("nav-open"))
+      return;
+    const links = all("#sidebar a");
+    const edge = e.shiftKey ? links[0] : links.at(-1);
+    if (document.activeElement === edge) {
+      e.preventDefault();
+      (e.shiftKey ? links.at(-1) : links[0]).focus();
+    }
+  });
+  menu.onclick = () => toggle(!document.body.classList.contains("nav-open"));
+  veil.onclick = () => toggle(false);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && document.body.classList.contains("nav-open"))
+      toggle(false);
+  });
+}
+export let stationAccess = null;
+export async function boot(render) {
+  markNav();
+  await connect(render);
+}
+async function initialState() {
+  for (const delay of [0, 500, 1300, 2500]) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    try {
+      return await Promise.all([api("access"), api("status")]);
+    } catch (e) {
+      if (!(e instanceof ConnectionError) || delay === 2500) throw e;
+      notice("Collegamento alla regia in corso…");
+    }
+  }
+}
+async function connect(render) {
+  try {
+    const [access, data] = await initialState();
+    notice("");
+    appearance(data.appearance);
+    stationAccess = access;
+    try {
+      localStorage.setItem(
+        "studio-appearance",
+        JSON.stringify({
+          theme: data.appearance.Theme,
+          accent: data.appearance.Accent,
+          density: data.appearance.Density,
+        }),
+      );
+    } catch {}
+    if (data.recovery) notice(data.recovery);
+    $("#side-role").textContent = access.local
+      ? "PC di proiezione"
+      : "Dispositivo associato";
+    await render(data, access);
+    enhanceSelects();
+    const ready = () => window.chrome?.webview?.postMessage("regia-pronta");
+    ready();
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) ready();
+    });
+  } catch (e) {
+    notice(e.message, true);
+    if (e instanceof ConnectionError) {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "button subtle";
+      retry.textContent = "Ricollega regia";
+      retry.onclick = () => location.reload();
+      $("#notice").append(" ", retry);
+    }
+  }
+}
+export function modal(title, html) {
+  const dialog = $("#dialog");
+  $("#dialog-title").textContent = title;
+  $("#dialog-body").innerHTML = html;
+  $("#dismiss").disabled = false;
+  $("#dismiss").onclick = () => dialog.close();
+  if (!dialog.open) dialog.showModal();
+  return dialog;
+}
+const draftKey = "studio-draft";
+export function storeDraft(draft) {
+  const text = JSON.stringify(draft);
+  sessionStorage.setItem(draftKey, text);
+  try {
+    localStorage.setItem(draftKey, text);
+  } catch {}
+}
+export function freshDraft(p, base = "") {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const id = Array.from(bytes, (n) => n.toString(16).padStart(2, "0")).join("");
+  storeDraft({ id, p: structuredClone(p), base, length: 0 });
+}
+export function readDraft() {
+  try {
+    return JSON.parse(
+      sessionStorage.getItem(draftKey) || localStorage.getItem(draftKey),
+    );
+  } catch {
+    return null;
+  }
+}
+export function finishDraft(draft) {
+  sessionStorage.removeItem(draftKey);
+  try {
+    const saved = JSON.parse(localStorage.getItem(draftKey));
+    if (saved?.id === draft.id) localStorage.removeItem(draftKey);
+  } catch {}
+}
+export function intervalDuration(p) {
+  return p.Sequence
+    ? p.Sequence.reduce((sum, s) => sum + s.Seconds, 0)
+    : p.OpeningSeconds + p.LoopSeconds + p.ResumeSeconds;
+}
+export function runList(p, phase = "", index = -1) {
+  const steps = [
+    [
+      "first",
+      "film",
+      "Prima parte",
+      baseName(p.Film),
+      "fino a " + duration(p.Cut),
+    ],
+    [
+      "opening",
+      "image",
+      "Cartello di apertura",
+      baseName(p.Opening),
+      duration(p.OpeningSeconds),
+    ],
+    [
+      "loop",
+      p.Loop ? "film" : "clock",
+      "Pausa",
+      p.Loop ? baseName(p.Loop) : "Resta il cartello di apertura",
+      duration(p.LoopSeconds),
+    ],
+    [
+      "closing",
+      "image",
+      "Cartello di ripresa",
+      baseName(p.Closing),
+      p.ResumeSeconds ? duration(p.ResumeSeconds) : "Al comando",
+    ],
+    [
+      "second",
+      "play",
+      "Seconda parte",
+      "Ripresa del film",
+      "da " + duration(p.Cut),
+    ],
+  ];
+  if (Array.isArray(p.Sequence)) {
+    const rows = p.Sequence.map((s, i) => [
+      "item-" + i,
+      s.Kind === "video" ? "film" : "image",
+      s.Kind === "video" ? "Video in loop" : "Cartello",
+      baseName(s.File),
+      s.Seconds ? duration(s.Seconds) : "Al comando",
+    ]);
+    if (!p.AutoResume && p.Sequence.at(-1)?.Seconds)
+      rows.push([
+        "holding",
+        "clock",
+        "Attesa del comando",
+        "Resta visibile l’ultimo elemento",
+        "Al comando",
+      ]);
+    steps.splice(1, 3, ...rows);
+    if (
+      phase === "segment" ||
+      (phase === "holding" && !p.Sequence.at(-1)?.Seconds)
+    )
+      phase = "item-" + index;
+  }
+  return (
+    '<ol class="rundown">' +
+    steps
+      .map(
+        ([key, i, title, file, time]) =>
+          '<li class="' +
+          (phase === key ? "current" : "") +
+          '"><span class="tile-icon">' +
+          icon(i) +
+          "</span><div><strong>" +
+          title +
+          "</strong><small>" +
+          esc(file) +
+          '</small></div><span class="duration">' +
+          time +
+          "</span></li>",
+      )
+      .join("") +
+    "</ol>"
+  );
+}
+export async function demo() {
+  await api("studio/demo", {});
+  location.assign("/diretta");
+}
+export function watch(refresh) {
+  let pending = false;
+  const tick = async () => {
+    if (pending || document.hidden) return;
+    pending = true;
+    try {
+      const data = await api("status");
+      appearance(data.appearance);
+      refresh(data);
+      if ($("#notice").dataset.offline) {
+        delete $("#notice").dataset.offline;
+        notice("");
+      }
+    } catch (e) {
+      $("#notice").dataset.offline = "1";
+      notice(e.message, true);
+    } finally {
+      pending = false;
+    }
+  };
+  let timer = setInterval(tick, 850);
+  window.addEventListener("pagehide", () => clearInterval(timer));
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    clearInterval(timer);
+    timer = setInterval(tick, 850);
+    tick();
+  });
+}
+export async function imageURL(path) {
+  const r = await fetch("/api/studio/image?path=" + encodeURIComponent(path), {
+    headers: { "X-Pin": pin() },
+  });
+  if (!r.ok) throw new Error("Anteprima non disponibile.");
+  return URL.createObjectURL(await r.blob());
+}
+export async function confirmAction(title, text, label) {
+  const d = modal(
+    title,
+    "<p>" +
+      esc(text) +
+      '</p><div class="actions"><button id="no" class="button">Annulla</button><button id="yes" class="button primary">' +
+      esc(label) +
+      "</button></div>",
+  );
+  return new Promise((resolve) => {
+    let yes = false;
+    $("#no").onclick = () => d.close();
+    $("#yes").onclick = () => {
+      yes = true;
+      d.close();
+    };
+    d.addEventListener("close", () => resolve(yes), { once: true });
+  });
+}

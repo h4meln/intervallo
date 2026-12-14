@@ -1,0 +1,114 @@
+"""Exercise the packaged Windows app with an isolated user profile and real LibVLC."""
+from pathlib import Path
+import shutil, argparse, json, os, re, subprocess, tempfile, time, urllib.request, urllib.error
+
+parser=argparse.ArgumentParser()
+parser.add_argument("--hold",type=int,default=5,help="Seconds to leave the manual closing card unattended")
+args=parser.parse_args()
+root=Path(__file__).resolve().parents[1]
+profile=Path(tempfile.mkdtemp(prefix="intervallo-playback-"))
+tested=profile/"Intervallo-Studio.exe"
+shutil.copy2(root/os.environ.get("INTERVALLO_TEST_BINARY","Intervallo-Studio.exe"),tested)
+env=os.environ|{"APPDATA":str(profile),"INTERVALLO_NO_BROWSER":"1"}
+client=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+def launch():
+    child=subprocess.Popen([str(tested)],cwd=root,stdout=subprocess.PIPE,text=True,env=env)
+    lines=[child.stdout.readline().strip() for _ in range(5)]
+    return child,lines[1].split()[-1]
+def api(route,data=None):
+    raw=None if data is None else json.dumps(data).encode()
+    req=urllib.request.Request(url+"/api/"+route,data=raw,headers={"Origin":url,"X-Intervallo":"1","Content-Type":"application/json"})
+    with client.open(req,timeout=22) as res:return json.load(res)
+def wait(phase,timeout=22,position=0):
+    until=time.monotonic()+timeout
+    while time.monotonic()<until:
+        state=api("status")["state"]
+        if state["Phase"]==phase and state["Position"]>=position:return state
+        if state["Phase"]=="error":raise AssertionError(state)
+        time.sleep(.15)
+    raise AssertionError((phase,state))
+def check_restore_window(pid):
+    import ctypes
+    from ctypes import wintypes as W
+    user=ctypes.WinDLL("user32",use_last_error=True)
+    user.FindWindowExW.argtypes=[W.HWND,W.HWND,W.LPCWSTR,W.LPCWSTR]
+    user.FindWindowExW.restype=W.HWND
+    user.GetWindowThreadProcessId.argtypes=[W.HWND,ctypes.POINTER(W.DWORD)]
+    user.ShowWindowAsync.argtypes=[W.HWND,ctypes.c_int]
+    user.IsIconic.argtypes=[W.HWND]
+    for title in ("Intervallo Studio · Prova dello stacco","Intervallo — Proiezione"):
+        hwnd=0
+        while True:
+            hwnd=user.FindWindowExW(0,hwnd,None,title)
+            if not hwnd:break
+            owner=W.DWORD()
+            user.GetWindowThreadProcessId(hwnd,ctypes.byref(owner))
+            if owner.value!=pid:continue
+            user.ShowWindowAsync(hwnd,6)
+            for _ in range(50):
+                if user.IsIconic(hwnd):break
+                time.sleep(.04)
+            assert user.IsIconic(hwnd),"Finestra di prova non minimizzata"
+            control("show-screen")
+            assert not user.IsIconic(hwnd),"Proiezione rimasta minimizzata"
+            assert api("status")["state"]["Paused"]
+            return
+    raise AssertionError("Manca la finestra del proiettore nel processo di prova")
+def control(command):
+    return api("control",{"Command":command})
+child,url=launch()
+try:
+    api("studio/demo",{})
+    control("test");wait("closing")
+    print("Cartello manuale, regia lasciata senza richieste",args.hold,"secondi",flush=True)
+    time.sleep(args.hold)
+    assert api("status")["state"]["Phase"]=="closing"
+    control("resume");wait("second",position=9);wait("done")
+    saved=api("status");p=saved["project"];p["ResumeSeconds"]=2
+    api("studio/save",{"Project":p,"Base":saved["revision"]})
+    control("start");wait("first",position=1);control("break")
+    early=wait("opening")["Position"]
+    assert 0<early<7
+    wait("loop");wait("closing");wait("second",position=early+1);wait("done",28)
+    print("Ripresa automatica dopo pausa senza video e stacco anticipato verificata.",flush=True)
+finally:
+    child.terminate();child.wait()
+child,url=launch()
+try:
+    status=api("status")
+    assert status["project"]["ResumeSeconds"]==2
+    assert status["state"]["Phase"]=="idle"
+    print("Archivio e impostazioni verificati dopo riavvio.")
+    project=status["project"]
+    project.update(CutMillis=375,AutoResume=True,Sequence=[
+        {"Kind":"image","File":project["Closing"],"Seconds":2},
+        {"Kind":"video","File":project["Film"],"Seconds":2},
+    ])
+    api("studio/save",{"Project":project,"Base":status["revision"]})
+    control("test")
+    assert wait("segment")["SegmentIndex"]==0
+    until=time.monotonic()+10
+    while time.monotonic()<until:
+        middle=api("status")["state"]
+        if middle["Phase"]=="segment" and middle["SegmentIndex"]==1: break
+        time.sleep(.15)
+    else: raise AssertionError(middle)
+    wait("second",position=7)
+    control("pause")
+    paused=api("status")["state"]
+    time.sleep(2)
+    check_restore_window(child.pid)
+    stable=api("status")["state"]
+    assert paused["Paused"] and stable["Paused"] and stable["Position"]==paused["Position"]
+    control("back10")
+    time.sleep(.5)
+    assert api("status")["state"]["Position"]==0
+    control("play")
+    wait("second",position=2)
+    control("forward10")
+    wait("second",position=10)
+    control("stop")
+    assert api("status")["state"]["Phase"]=="idle"
+    print("Scaletta automatica riordinata, pausa e salti della seconda parte OK.")
+finally:
+    child.terminate();child.wait()

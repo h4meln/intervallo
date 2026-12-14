@@ -1,0 +1,49 @@
+# Intervallo Studio
+
+Regia di proiezione per Windows x64. Il computer di sala riproduce il film con LibVLC e ospita le pagine usate dagli operatori sulla rete locale.
+
+## Prima prova
+
+1. Sul PC collegato al proiettore installa VLC 3 a 64 bit e avvia **Intervallo-Studio.exe**.
+2. Nella panoramica scegli **Esplora la demo**, poi **Prova lo stacco**. Il breve film e i due cartelli sono inclusi.
+3. Al cartello finale premi **Riprendi film**. La prova sullo schermo principale si apre in finestra. Per la proiezione a pieno schermo scegli **Avvia dall’inizio**.
+4. Per usare un altro dispositivo apri **Postazione** sull’host. Inquadra il QR o apri l’indirizzo indicato e inserisci il PIN. Se Windows chiede l’accesso alla rete, consenti la rete privata della sala.
+
+Sul PC di proiezione si apre una finestra di Intervallo con un proprio profilo WebView2. Se la finestra non riesce a caricare la regia, puoi riprovare o aprire l’indirizzo nel browser. Il server resta nell’area di notifica di Windows anche dopo la chiusura della finestra o del pannello dettagli. Un secondo avvio riapre la stessa regia. A proiezione ferma scegli **Postazione → Chiudi regia…** sul PC host. Puoi anche fare clic destro sull’icona accanto all’orologio e scegliere **Esci da Intervallo…**.
+
+## Preparare uno spettacolo
+
+Sul PC di proiezione **Collega da questo PC** apre la finestra di Windows e conserva un riferimento al file originale. Dal secondo PC puoi caricare un file locale o sceglierlo dalle cartelle autorizzate del server. Per un film di grandi dimensioni già presente sull’host o su un NAS, il collegamento alla cartella evita la copia. In **Trova la scena nel film**, seleziona una miniatura oppure premi **Metà esatta** e conferma con **Usa questo punto**. I fotogrammi sono disponibili per i formati leggibili dal browser. Puoi sempre inserire il tempo con i campi ore, minuti e secondi.
+
+I cartelli inclusi sono pronti per la proiezione. Puoi disegnare una variante con titolo e colori o scegliere immagini tue. Usa **Aggiungi contenuto** per inserire cartelli e video. Puoi sostituire ciascun elemento con il + sull’anteprima, rimuoverlo o spostarlo con le frecce o trascinandolo. La selezione del video compila la durata. La verifica finale controlla file, leggibilità del film, posizione dello stacco e uscita video.
+
+In **Telecomando → Controlli avanzati** puoi mettere in pausa il film, continuare o saltare di dieci secondi. Con **Porta la proiezione in primo piano** puoi richiamare la finestra anche quando è ridotta a icona. I salti nella prima parte si fermano al limite dello stacco. Per interrompere la proiezione, apri la stessa sezione e conferma **Ferma proiezione**.
+
+**Le proiezioni** raccoglie i progetti salvati. **Personalizza → Immagine della sala** permette di scegliere fra quattro figure vintage. Salva la scelta per riconoscere la sala accanto a **La mia sala** nel menu laterale, nella scheda del browser e nelle icone della finestra e dell’area di notifica di Windows. La figura è intera e trasparente in tutte le dimensioni. Le postazioni collegate alla stessa sala condividono la scelta. Dopo il primo avvio, apri **Intervallo Studio** dal menu Start di Windows per vedere l’icona scelta anche a regia chiusa. Il file .exe distribuito ha come icona incorporata la Bruna classica.
+
+**Personalizza** gestisce nome sala, copertina, tema, colore, densità, visibilità, titoli, ordine e larghezza dei riquadri. La guida rapida è disponibile nell’app anche offline.
+
+## Dati e collegamento
+
+- Il profilo della sala si trova in `%APPDATA%\Intervallo`. Contiene il progetto attivo, l’archivio, le preferenze, i file importati e i media della demo.
+- La regia mantiene una copia del precedente salvataggio leggibile in `progetto.json.bak`. Al recupero segnala l’operazione nella pagina.
+- Le bozze della preparazione si salvano nel browser utilizzato. Un salvataggio da un altro operatore viene rilevato prima della sovrascrittura.
+- La porta preferita è 18765. Quando è occupata, la regia si apre sulla porta disponibile scelta per quella sessione. Il PIN si rinnova all’avvio.
+
+## Build e verifiche
+
+La build usa Go 1.25 e Python 3 su Windows x64. Dalla radice del progetto esegui `.\build-windows.ps1`. Il risultato incorpora interfaccia, demo, icona e metadati Windows.
+
+```powershell
+go vet ./...
+go test ./...
+python checks/launcher.py
+python checks/regia_window.py
+python checks/upgrade.py
+python checks/projection.py
+node checks/studio-ui.mjs
+```
+
+I test di proiezione richiedono VLC 3 x64. Il test nel browser usa Node con WebSocket nativo, Firefox a 64 bit e FFmpeg con il filtro quirc per verificare il QR. I collaudi operano con profili temporanei. Il test del browser salva le schermate nel percorso che stampa all’avvio.
+
+Le pagine HTML sono in `web/views`, gli stili e i moduli JavaScript in `web/static`. I crediti della copertina e la licenza del generatore QR sono inclusi in `web/static/licenze.txt`.

@@ -1,0 +1,400 @@
+package main
+
+import (
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+//go:embed web/views/*.html web/static/* media/*
+var studioFiles embed.FS
+
+type route struct{ Title, View, Module, Nav string }
+
+var routes = map[string]route{
+	"/":                   {"Panoramica", "home", "home", "home"},
+	"/progetti":           {"Proiezioni", "library", "library", "library"},
+	"/prepara/film":       {"Scegli il film", "film", "wizard", "wizard"},
+	"/prepara/intervallo": {"Prepara l’intervallo", "interval", "wizard", "wizard"},
+	"/prepara/verifica":   {"Verifica la proiezione", "review", "wizard", "wizard"},
+	"/diretta":            {"Telecomando", "live", "live", "live"},
+	"/postazione":         {"Postazione e rete", "station", "station", "station"},
+	"/aspetto":            {"Personalizza la regia", "appearance", "appearance", "appearance"},
+	"/guida":              {"Guida rapida", "guide", "guide", "guide"},
+	"/accesso":            {"Collega il dispositivo", "login", "login", ""},
+}
+
+var templates = template.Must(template.ParseFS(studioFiles, "web/views/*.html"))
+var staticFS, _ = fs.Sub(studioFiles, "web/static")
+var staticHandler = http.StripPrefix("/static/", http.FileServer(http.FS(staticFS)))
+
+func (app *App) serveStudio(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != "GET" {
+		return false
+	}
+	if strings.HasPrefix(r.URL.Path, "/static/") {
+		staticHandler.ServeHTTP(w, r)
+		return true
+	}
+	if r.URL.Path == "/favicon.ico" {
+		app.Lock()
+		key := app.config.Appearance.RoomIcon
+		app.Unlock()
+		http.Redirect(w, r, "/static/sale/"+key+".png", http.StatusTemporaryRedirect)
+		return true
+	}
+	info, ok := routes[r.URL.Path]
+	if !ok {
+		return false
+	}
+	app.Lock()
+	page := struct {
+		route
+		RoomIcon, RoomName string
+		Icons              []roomIcon
+	}{info, app.config.Appearance.RoomIcon, app.config.Appearance.Room, roomIcons}
+	app.Unlock()
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_ = templates.ExecuteTemplate(w, "top", page)
+	_ = templates.ExecuteTemplate(w, info.View, page)
+	_ = templates.ExecuteTemplate(w, "bottom", page)
+	return true
+}
+
+var defaultFiles = map[string]string{
+	"studio/Intervallo.jpg":           "intervallo.jpg",
+	"studio/Ripresa.jpg":              "ripresa.jpg",
+	"studio/Una sala al tramonto.mp4": "sala.mp4",
+}
+
+func (app *App) installMedia() error {
+	dir := filepath.Join(filepath.Dir(app.configPath), "Studio-v1")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	for _, file := range defaultFiles {
+		data, err := studioFiles.ReadFile("media/" + file)
+		if err != nil {
+			return err
+		}
+		name := filepath.Join(dir, file)
+		if existing, err := os.ReadFile(name); err == nil && sha256.Sum256(existing) == sha256.Sum256(data) {
+			continue
+		}
+		tmp, err := os.CreateTemp(dir, "media-*")
+		if err != nil {
+			return err
+		}
+		_, err = tmp.Write(data)
+		closeErr := tmp.Close()
+		if err == nil {
+			err = closeErr
+		}
+		if err == nil {
+			err = os.Rename(tmp.Name(), name)
+		}
+		if err != nil {
+			_ = os.Remove(tmp.Name())
+			return err
+		}
+	}
+	return nil
+}
+
+type Widget struct {
+	Key, Size string
+	Title     string
+	Visible   bool
+}
+type roomIcon struct{ Key, Label string }
+
+// Order also identifies the Windows icon groups (IDs 1 through 4).
+var roomIcons = []roomIcon{
+	{"classica", "Bruna classica"}, {"foulard", "Foulard blu"},
+	{"fiocco", "Fiocco rosso"}, {"cappello", "Cappello di paglia"},
+}
+
+func roomIconIndex(key string) int {
+	return slices.IndexFunc(roomIcons, func(icon roomIcon) bool { return icon.Key == key })
+}
+
+type Appearance struct {
+	RoomIcon                     string
+	Room, Theme, Accent, Density string
+	Cover                        string
+	Widgets                      []Widget
+}
+
+func defaultAppearance() Appearance {
+	return Appearance{RoomIcon: roomIcons[0].Key, Room: "Sala principale", Theme: "carta", Accent: "terracotta", Density: "ampia", Widgets: []Widget{{"show", "wide", "", true}, {"sequence", "normal", "", true}, {"connection", "normal", "", true}}}
+}
+func (a Appearance) valid() bool {
+	if roomIconIndex(a.RoomIcon) < 0 || strings.TrimSpace(a.Room) == "" || len([]rune(a.Room)) > 60 || !slices.Contains([]string{"carta", "notte"}, a.Theme) || !slices.Contains([]string{"terracotta", "petrolio", "indaco"}, a.Accent) || !slices.Contains([]string{"ampia", "compatta"}, a.Density) || len(a.Widgets) != 3 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, w := range a.Widgets {
+		if len([]rune(w.Title)) > 48 || seen[w.Key] || !slices.Contains([]string{"show", "sequence", "connection"}, w.Key) || !slices.Contains([]string{"normal", "wide"}, w.Size) {
+			return false
+		}
+		seen[w.Key] = true
+	}
+	return true
+}
+func revision(p Project) string {
+	data, _ := json.Marshal(p)
+	return fmt.Sprintf("%x", sha256.Sum256(data))
+}
+func (c Config) projects() []Project {
+	list := slices.Clone(c.Library)
+	if c.Project.Film != "" && !slices.ContainsFunc(list, func(p Project) bool { return p.ID == c.Project.ID }) {
+		list = append(list, c.Project)
+	}
+	if list == nil {
+		list = []Project{}
+	}
+	return list
+}
+func (app *App) storeProject(p Project) error {
+	next := app.config
+	list := next.projects()
+	i := slices.IndexFunc(list, func(q Project) bool { return q.ID == p.ID })
+	if i < 0 {
+		list = append(list, p)
+	} else {
+		list[i] = p
+	}
+	next.Library = list
+	next.Project = p
+	return app.save(next)
+}
+
+func (app *App) studioAPI(w http.ResponseWriter, r *http.Request, local bool) bool {
+	if !strings.HasPrefix(r.URL.Path, "/api/studio/") {
+		return false
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method == "POST" && (r.URL.Path == "/api/studio/save" || r.URL.Path == "/api/studio/check") {
+		app.verifyAndSave(w, r)
+		return true
+	}
+	if r.Method == "GET" && r.URL.Path == "/api/studio/qr" {
+		app.pairingCode(w, r, local)
+		return true
+	}
+	if r.Method == "GET" && r.URL.Path == "/api/studio/engine" {
+		engine, err := loadEngine()
+		if err != nil {
+			answer(w, map[string]any{"ready": false, "detail": err.Error()})
+		} else {
+			answer(w, map[string]any{"ready": true, "detail": "LibVLC " + engine.version + " · 64 bit"})
+		}
+		return true
+	}
+	if r.Method == "GET" && r.URL.Path == "/api/studio/image" {
+		file, err := app.snapshotCatalog().resolve(r.URL.Query().Get("path"))
+		if err != nil || mediaKind(file) != "image" {
+			reject(w, 404, errors.New("Immagine non disponibile."))
+			return true
+		}
+		w.Header().Del("Content-Type")
+		http.ServeFile(w, r, file)
+		return true
+	}
+	app.Lock()
+	defer app.Unlock()
+	decode := func(v any) error { return json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(v) }
+	var err error
+	switch r.Method + " " + r.URL.Path {
+	case "GET /api/studio/project":
+		for _, p := range app.config.projects() {
+			if p.ID == r.URL.Query().Get("id") {
+				answer(w, map[string]any{"project": p, "revision": revision(p)})
+				return true
+			}
+		}
+		reject(w, 404, errors.New("Proiezione non trovata."))
+		return true
+	case "GET /api/studio/library":
+		answer(w, app.config.projects())
+		return true
+	case "GET /api/studio/displays":
+		answer(w, displays())
+		return true
+	case "POST /api/studio/appearance":
+		var a Appearance
+		if err = decode(&a); err != nil {
+			break
+		}
+		if a.RoomIcon == "" {
+			a.RoomIcon = app.config.Appearance.RoomIcon
+		}
+		if !a.valid() {
+			err = errors.New("Controlla il nome della sala e le preferenze dei riquadri.")
+			break
+		}
+		next := app.config
+		if a.Cover != "" {
+			file, err := app.resolve(a.Cover)
+			if err != nil || mediaKind(file) != "image" {
+				reject(w, 400, errors.New("Scegli una copertina disponibile nelle cartelle della sala."))
+				return true
+			}
+		}
+		next.Appearance = a
+		err = app.save(next)
+	case "POST /api/studio/display":
+		if !local {
+			reject(w, 403, errors.New("Scegli lo schermo dal PC di proiezione."))
+			return true
+		}
+		if app.running() {
+			err = errors.New("Ferma la proiezione prima di cambiare schermo.")
+			break
+		}
+		var input struct{ ID string }
+		if err = decode(&input); err != nil {
+			break
+		}
+		if _, err = chooseDisplay(input.ID); err != nil {
+			break
+		}
+		next := app.config
+		next.Display = input.ID
+		err = app.save(next)
+
+	case "POST /api/studio/select", "POST /api/studio/demo":
+		if app.running() {
+			err = errors.New("Ferma prima la proiezione in corso.")
+			break
+		}
+		if r.URL.Path == "/api/studio/demo" {
+			p := Project{ID: "demo-sala", Name: "Una sala al tramonto", Film: "studio/Una sala al tramonto.mp4", Cut: 7, Opening: "studio/Intervallo.jpg", Closing: "studio/Ripresa.jpg", OpeningSeconds: 2, LoopSeconds: 3}
+			for _, saved := range app.config.projects() {
+				if saved.ID == p.ID {
+					p = saved
+					break
+				}
+			}
+			err = app.storeProject(p)
+			break
+		}
+		var input struct{ ID string }
+		if err = decode(&input); err != nil {
+			break
+		}
+		err = errors.New("Proiezione non trovata.")
+		for _, p := range app.config.projects() {
+			if p.ID == input.ID {
+				next := app.config
+				next.Project = p
+				err = app.save(next)
+				break
+			}
+		}
+
+	default:
+		reject(w, 404, errors.New("Pagina non disponibile."))
+		return true
+	}
+	if err != nil {
+		reject(w, 400, err)
+	} else {
+		answer(w, map[string]bool{"ok": true})
+	}
+	return true
+}
+
+// All filesystem and decoder work happens outside the projection mutex. Saving
+// rechecks the live state and the editor revision immediately before commit.
+func (app *App) verifyAndSave(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Project Project
+		Base    string
+		DraftID string
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&input); err != nil {
+		reject(w, 400, errors.New("Progetto non leggibile."))
+		return
+	}
+	p := input.Project
+	app.Lock()
+	catalog := app.catalog()
+	screen := app.config.Display
+	app.Unlock()
+	if err := catalog.validate(p); err != nil {
+		reject(w, 400, err)
+		return
+	}
+	if _, err := chooseDisplay(screen); err != nil {
+		reject(w, 400, err)
+		return
+	}
+	film, err := catalog.resolve(p.Film)
+	if err != nil {
+		reject(w, 400, err)
+		return
+	}
+	lengthMS, err := durationMS(film)
+	if err != nil {
+		reject(w, 400, fmt.Errorf("Verifica del film: %w", err))
+		return
+	}
+	if lengthMS <= p.cutMS() {
+		reject(w, 400, errors.New("Lo stacco deve precedere la fine del film."))
+		return
+	}
+	if r.URL.Path == "/api/studio/check" {
+		answer(w, map[string]int{"length": (lengthMS + 999) / 1000})
+		return
+	}
+	app.Lock()
+	defer app.Unlock()
+	if app.running() {
+		reject(w, 409, errors.New("Ferma prima la proiezione in corso."))
+		return
+	}
+	if p.ID == "" {
+		p.ID = token(8)
+		if input.DraftID != "" {
+			key, err := hex.DecodeString(input.DraftID)
+			if err != nil || len(key) != 16 {
+				reject(w, 400, errors.New("Identificativo della bozza non valido."))
+				return
+			}
+			p.ID = input.DraftID
+			for _, saved := range app.config.projects() {
+				if saved.ID == p.ID {
+					if revision(saved) == revision(p) {
+						answer(w, saved)
+						return
+					}
+					reject(w, 409, errors.New("Questa bozza è già stata salvata. Riaprila dall’archivio."))
+					return
+				}
+			}
+		}
+	} else {
+		list := app.config.projects()
+		i := slices.IndexFunc(list, func(q Project) bool { return q.ID == p.ID })
+		if i < 0 || revision(list[i]) != input.Base {
+			reject(w, 409, errors.New("Un altro operatore ha modificato questo progetto. Riaprilo dall’archivio per caricare la versione salvata."))
+			return
+		}
+	}
+	if err := app.storeProject(p); err != nil {
+		reject(w, 500, err)
+		return
+	}
+	answer(w, p)
+}

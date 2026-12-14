@@ -1,0 +1,244 @@
+import {
+  $,
+  boot,
+  api,
+  active,
+  phases,
+  duration,
+  watch,
+  runList,
+  confirmAction,
+  notice,
+  baseName,
+} from "./core.js";
+
+let latest,
+  busy = false,
+  previous = "",
+  phaseBefore = "";
+const standard = {
+  idle: [
+    ["test", "Prova lo stacco"],
+    ["start", "Avvia dall’inizio"],
+  ],
+  first: [["break", "Anticipa intervallo"]],
+  opening: [["closing", "Passa alla ripresa"]],
+  loop: [
+    ["closing", "Passa alla ripresa"],
+    ["shorten", "−1 minuto"],
+    ["extend", "+1 minuto"],
+  ],
+  closing: [["resume", "Riprendi film"]],
+  holding: [["resume", "Riprendi film"]],
+  segment: [
+    ["next", "Passa al successivo"],
+    ["shorten", "−1 minuto"],
+    ["extend", "+1 minuto"],
+  ],
+  second: [],
+  done: [
+    ["test", "Ripeti la prova"],
+    ["start", "Avvia dall’inizio"],
+  ],
+  error: [["test", "Riprova lo stacco"]],
+};
+function controlButton(host, command, label, style, p, s) {
+  const b = document.createElement("button");
+  b.className = "button " + style;
+  b.textContent = label;
+  b.disabled = busy;
+  b.dataset.command = command;
+  b.onclick = async () => {
+    if (busy) return;
+    if (
+      command === "stop" &&
+      !(await confirmAction(
+        "Fermare la proiezione?",
+        "Lo schermo di proiezione si chiuderà.",
+        "Ferma proiezione",
+      ))
+    )
+      return;
+    busy = true;
+    paint(latest);
+    notice("");
+    try {
+      await api("control", {
+        Command: command,
+        ProjectID: p.ID,
+        Phase: s.Phase,
+        SegmentIndex: s.SegmentIndex,
+      });
+      latest = await api("status");
+    } catch (e) {
+      notice(e.message, true);
+    } finally {
+      busy = false;
+      paint(latest);
+    }
+  };
+  host.append(b);
+}
+function paint(data) {
+  latest = data;
+  const p = data.project,
+    s = data.state,
+    key = s.Phase;
+  const has = Boolean(p.Film),
+    film = ["first", "second"].includes(key);
+  const item = p.Sequence?.[s.SegmentIndex];
+  const manual = key === "holding" || (key === "closing" && !p.ResumeSeconds);
+  $("#show-name").textContent = has
+    ? p.Name
+    : "Prepara una proiezione per usare il telecomando.";
+  $("#projection-mode").textContent = active(s)
+    ? s.Rehearsal
+      ? "Prova dello stacco"
+      : "In proiezione"
+    : "In attesa";
+  $("#phase").textContent = !has
+    ? "Nessuna proiezione"
+    : s.Paused
+      ? "Film in pausa"
+      : key === "segment"
+        ? item?.Kind === "video"
+          ? "Video in loop"
+          : "Cartello"
+        : phases[key];
+  const labels = {
+    idle: "Punto di stacco",
+    first: "All’intervallo",
+    second: "Posizione nel film",
+    opening: "Fine del cartello tra",
+    loop: "Tempo di pausa rimasto",
+    closing: "Ripresa automatica tra",
+    done: "Ultima posizione",
+    error: "Proiezione ferma",
+    segment: "Tempo dell’elemento rimasto",
+  };
+  $("#film-position").textContent = film
+    ? "Posizione " + duration(s.Position)
+    : "";
+  $("#timer-label").textContent = !has
+    ? "Tempo di proiezione"
+    : s.Paused
+      ? "Posizione in pausa"
+      : manual
+        ? "Il film riprenderà da"
+        : labels[key];
+  const left = key === "first" ? Math.max(0, p.Cut - s.Position) : s.Remaining;
+  const timed =
+    ["first", "segment", "loop", "opening", "closing"].includes(key) && !manual;
+  $("#counter").textContent = has
+    ? duration(key === "idle" ? p.Cut : timed && !s.Paused ? left : s.Position)
+    : "—";
+  const limit = {
+    first: p.Cut,
+    opening: p.OpeningSeconds,
+    loop: p.LoopSeconds,
+    closing: p.ResumeSeconds,
+    segment: item?.Seconds,
+  }[key];
+  const bar = $("#progress-time");
+  bar.hidden = !limit || manual;
+  if (!bar.hidden) {
+    bar.max = Math.max(limit, left);
+    bar.value = bar.max - left;
+  }
+  const cue = {
+    idle: "La prova comincia cinque secondi prima dello stacco.",
+    first: "Lo stacco avverrà automaticamente al punto scelto.",
+    opening: "Il cartello di apertura è in proiezione.",
+    loop: "Puoi regolare il tempo o passare alla ripresa.",
+    closing: "Il film ripartirà allo scadere.",
+    segment: baseName(item?.File),
+    second: "La seconda parte del film è in proiezione.",
+    done: "Il film è arrivato alla fine.",
+  };
+  $("#cue").textContent = !has
+    ? "Apri la preparazione e scegli il film."
+    : s.Error ||
+      (s.Paused
+        ? "Fotogramma fermo a " +
+          duration(s.Position) +
+          ". Apri i controlli avanzati per continuare."
+        : manual
+          ? "Premi Riprendi film quando la sala è pronta."
+          : cue[key] || "");
+  const sig = JSON.stringify([
+    key,
+    s.SegmentIndex,
+    s.Paused,
+    busy,
+    data.revision,
+  ]);
+  if (previous === sig) return;
+  previous = sig;
+  const advanced = $("#advanced"),
+    controls = $("#commands"),
+    transport = $("#transport"),
+    stop = $("#stop-control");
+  if (phaseBefore !== key) advanced.open = false;
+  phaseBefore = key;
+  advanced.hidden = !active(s);
+  $("#film-controls").hidden = !film;
+  $("#transport-hint").textContent =
+    key === "first"
+      ? "Il salto in avanti arriva al massimo al punto di stacco."
+      : "Puoi rivedere una scena della seconda parte o tornare più indietro. L’intervallo è già trascorso.";
+  for (const host of [controls, transport, stop]) host.replaceChildren();
+  if (!has)
+    controls.innerHTML =
+      '<a class="button light" href="/prepara/film">Prepara proiezione</a>';
+  else {
+    for (const [i, [cmd, label]] of (standard[key] || []).entries()) {
+      if (s.Paused && cmd === "break") continue;
+      const last =
+        key === "segment" && s.SegmentIndex === p.Sequence.length - 1;
+      controlButton(
+        controls,
+        cmd,
+        last && cmd === "next"
+          ? p.AutoResume
+            ? "Riprendi film ora"
+            : "Passa all’attesa"
+          : label,
+        i === 0 ? "light" : "secondary",
+        p,
+        s,
+      );
+    }
+    if (film)
+      for (const [cmd, label] of [
+        ["back10", "−10 s"],
+        s.Paused ? ["play", "Continua film"] : ["pause", "Metti in pausa"],
+        ["forward10", "+10 s"],
+      ])
+        controlButton(
+          transport,
+          cmd,
+          label,
+          cmd === "pause" || cmd === "play" ? "primary" : "",
+          p,
+          s,
+        );
+    if (active(s)) {
+      controlButton(
+        stop,
+        "show-screen",
+        "Porta la proiezione in primo piano",
+        "subtle",
+        p,
+        s,
+      );
+      controlButton(stop, "stop", "Ferma proiezione", "", p, s);
+    }
+  }
+  $("#rundown").innerHTML = has
+    ? runList(p, key, s.SegmentIndex)
+    : "La sequenza sarà visibile dopo il salvataggio.";
+}
+boot((data) => {
+  paint(data);
+  watch(paint);
+});

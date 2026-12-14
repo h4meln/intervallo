@@ -1,0 +1,7 @@
+# Build and local test output
+*.exe
+*.test
+__pycache__/
+*.pyc
+/dist/
+/coverage.out
