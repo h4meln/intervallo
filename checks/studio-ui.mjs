@@ -976,6 +976,13 @@ try {
   await wait(
     "document.querySelector('#dialog.confirmation')?.open && document.querySelector('.confirm-project strong').textContent==='Una sala al tramonto' && document.activeElement.id==='no'",
   );
+  for (const width of [320, 390]) {
+    await cmd("browsingContext.setViewport", {
+      context,
+      viewport: { width, height: 844 },
+    });
+    await wait("(()=>{const d=document.querySelector('#dialog'),a=d.querySelector('#no'),b=d.querySelector('#yes');return d.scrollWidth<=d.clientWidth && Math.abs(a.offsetHeight-b.offsetHeight)<=1 && b.offsetHeight<=46})()");
+  }
   await screen("07-elimina-proiezione");
   await click("#no");
   assert.equal(

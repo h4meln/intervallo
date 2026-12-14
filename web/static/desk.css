@@ -919,12 +919,12 @@ file-name[overflowing] > span {
 }
 @media (max-width: 420px) {
   .confirm-actions {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+    align-items: stretch;
     gap: 8px;
   }
   .confirm-actions .button {
-    width: 100%;
+    flex: 1 1 max-content;
+    min-width: max-content;
   }
 }
 .station-service {
