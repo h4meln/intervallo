@@ -82,10 +82,11 @@ boot(async (data) => {
           );
           if (
             !(await confirmAction(
-              "Eliminare «" + record.project.Name + "»?",
-              "La proiezione verrà rimossa dall’archivio. I file del film e dell’intervallo resteranno nelle cartelle della sala.",
+              "Eliminare la proiezione?",
+              "La scaletta e il punto di stacco verranno eliminati dall’archivio. Il film e i contenuti dell’intervallo resteranno nelle cartelle della sala.",
               "Elimina proiezione",
               "trash",
+              { project: record.project },
             ))
           )
             return;

@@ -310,12 +310,28 @@
   font-size: 17px;
   margin-bottom: 12px;
 }
-.command-panel .actions,
-.remote-deck #transport {
+.command-panel .actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
   gap: 8px;
   margin: 0;
+}
+.remote-deck #transport {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.remote-deck #transport [data-command="pause"] {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  padding: 0;
+}
+.remote-deck #transport [data-command="pause"] .icon {
+  width: 21px;
+  height: 21px;
 }
 .command-panel .button,
 .remote-deck .button {
@@ -353,9 +369,6 @@
 #retry-action:empty {
   display: none;
 }
-#commands.launch-controls:has(> :only-child) {
-  grid-template-columns: max-content;
-}
 @media (max-width: 720px) {
   .remote-page-actions {
     justify-content: flex-start;
@@ -382,30 +395,20 @@
 }
 #commands.launch-controls {
   display: grid;
-  grid-template-columns: repeat(2, max-content);
+  grid-template-columns: max-content;
   justify-content: center;
-  align-items: center;
-  gap: clamp(14px, 4vw, 36px);
   padding: 8px 0 12px;
 }
-.launch-controls .button[data-command] {
+.launch-controls [data-command="start"] {
   flex-direction: column;
   justify-content: center;
-  width: 82px;
-  height: 82px;
-  border-radius: 50%;
-  gap: 4px;
-  padding: 8px;
-  font-size: 12px;
-  line-height: 1.18;
-}
-.launch-controls .button[data-command="start"] {
   width: clamp(112px, 27vw, 140px);
   height: clamp(112px, 27vw, 140px);
-  font-size: 16px;
+  border-radius: 50%;
+  font-size: 17px;
   gap: 7px;
-  background: var(--accent);
   color: var(--on);
+  background: var(--accent);
   border: 1px solid var(--accent);
   box-shadow:
     inset 0 0 0 3px var(--accent),
@@ -416,15 +419,7 @@
   width: 27px;
   height: 27px;
 }
-.launch-controls .button span {
-  max-width: 9ch;
-}
-.launch-controls .button[data-command="test"] {
-  color: var(--muted);
-  background: var(--rail);
-  border: 1px solid var(--line);
-}
-.launch-controls .button[data-command]:hover {
+.launch-controls [data-command="start"]:hover {
   filter: brightness(0.96);
 }
 .look-panel .look-group {
@@ -822,22 +817,115 @@ file-name[overflowing] > span {
 .advanced[open] summary::after {
   transform: rotate(225deg);
 }
-#dialog.stop-confirmation {
-  width: min(440px, calc(100vw - 28px));
-  border-top: 4px solid var(--accent);
+#dialog.confirmation {
+  --confirm-ink: #883e32;
+  --confirm-tint: #f7eae3;
+  --confirm-pad: clamp(18px, 3vw, 27px);
+  width: min(475px, calc(100vw - 24px));
+  padding: 0;
+  box-shadow: 0 18px 70px #11221b3b;
 }
-.stop-confirmation #dialog-body p {
-  line-height: 1.65;
+:root[data-theme="notte"] #dialog.confirmation {
+  --confirm-ink: #f3b49a;
+  --confirm-tint: #46342e;
 }
-.stop-confirmation .actions {
-  margin-top: 20px;
+.confirmation .dialog-head {
+  align-items: flex-start;
+  margin: 0;
+  padding: var(--confirm-pad) var(--confirm-pad) 0;
+}
+.confirmation .dialog-head h2 {
+  font:
+    500 clamp(25px, 3vw, 32px) / 1.12 Georgia,
+    serif;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.confirm-emblem {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 8px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--confirm-tint);
+  color: var(--confirm-ink);
+  margin-bottom: 13px;
 }
-.stop-confirmation #yes {
-  background: #943c30;
-  color: #fff4ec;
+.confirm-emblem .icon {
+  width: 22px;
+  height: 22px;
+}
+.confirmation #dismiss {
+  flex: none;
+  border-radius: 50%;
+}
+.confirmation #confirm-message {
+  margin: 0;
+  padding: 14px var(--confirm-pad) 24px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.confirm-project {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin: 17px var(--confirm-pad) 0;
+  padding: 9px;
+  border: 1px solid var(--line);
+  background: var(--rail);
+  border-radius: 11px;
+}
+.confirm-cover {
+  flex: none;
+  width: 72px;
+  height: 48px;
+  border-radius: 6px;
+  background: #1b332a url("/static/sala.webp") center/cover;
+}
+.confirm-project > div {
+  min-width: 0;
+}
+.confirm-project strong,
+.confirm-project small {
+  display: block;
+}
+.confirm-project strong {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.confirm-project small {
+  font-size: 12px;
+}
+.confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 15px var(--confirm-pad);
+  border-top: 1px solid var(--line);
+  background: var(--rail);
+}
+.confirm-actions .button {
+  min-height: 44px;
+}
+.confirm-actions #yes {
+  background: #893e32;
+  color: #fff9f3;
+  border-color: #893e32;
+}
+.confirm-actions #yes:hover {
+  background: #763429;
+}
+@media (max-width: 420px) {
+  .confirm-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+    gap: 8px;
+  }
+  .confirm-actions .button {
+    width: 100%;
+  }
 }
 .station-service {
   display: flex;
@@ -977,9 +1065,6 @@ file-name[overflowing] > span {
   }
   .command-panel .actions {
     grid-template-columns: 1fr;
-  }
-  .remote-deck #transport {
-    grid-template-columns: 1fr 1.65fr 1fr;
   }
   .remote-deck #transport button {
     padding: 7px 4px;

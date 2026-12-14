@@ -21,7 +21,7 @@ let latest,
   phaseBefore = "";
 const standard = {
   idle: [
-    ["start", "Avvia dall’inizio"],
+    ["start", "Avvia"],
     ["test", "Prova lo stacco"],
   ],
   lead: [["next", "Passa al successivo"]],
@@ -41,7 +41,7 @@ const standard = {
   ],
   second: [],
   done: [
-    ["start", "Avvia dall’inizio"],
+    ["start", "Avvia"],
     ["test", "Ripeti la prova"],
   ],
   error: [["test", "Riprova lo stacco"]],
@@ -62,12 +62,15 @@ function controlButton(host, command, label, style, p, s) {
     forward10: "forward",
     play: "play",
     pause: "pause",
-    stop: "stop",
+    stop: "trash",
   }[command];
   b.innerHTML = icon(glyph);
-  const caption = document.createElement("span");
-  caption.textContent = label;
-  b.append(caption);
+  if (command === "pause") {
+    b.setAttribute("aria-label", label);
+    b.title = label;
+  } else {
+    b.append(document.createTextNode(label));
+  }
   b.disabled = busy;
   b.dataset.command = command;
   b.onclick = async () => {
@@ -80,7 +83,8 @@ function controlButton(host, command, label, style, p, s) {
           p.Name +
           "» si fermerà e lo schermo della sala tornerà al desktop. Al prossimo avvio il film ripartirà dall’inizio.",
         s.Rehearsal ? "Termina prova" : "Termina proiezione",
-        "stop",
+        "trash",
+        { cancelLabel: "Torna al telecomando" },
       ))
     )
       return;
@@ -233,7 +237,7 @@ function paint(data) {
       const last =
         key === "segment" && s.SegmentIndex === p.Sequence.length - 1;
       controlButton(
-        key === "done" && cmd === "test" ? retry : controls,
+        cmd === "test" ? retry : controls,
         cmd,
         last && cmd === "next"
           ? p.AutoResume
@@ -242,7 +246,7 @@ function paint(data) {
           : key === "lead" && s.SegmentIndex === p.LeadIn.length - 1
             ? "Avvia il film ora"
             : label,
-        i === 0 ? "primary" : "subtle",
+        cmd !== "test" && i === 0 ? "primary" : "subtle",
         p,
         s,
       );
@@ -262,7 +266,14 @@ function paint(data) {
           s,
         );
     if (active(s)) {
-      controlButton(stop, "stop", "Ferma proiezione", "danger-quiet", p, s);
+      controlButton(
+        stop,
+        "stop",
+        s.Rehearsal ? "Termina prova" : "Termina proiezione",
+        "danger-quiet",
+        p,
+        s,
+      );
     }
   }
   controls.classList.toggle(

@@ -703,7 +703,7 @@ try {
     await go("/diretta", remote);
   }
   await wait(
-    "!!document.querySelector('#commands.launch-controls [data-command=test]') && !document.querySelector('#retry-action button')",
+    "document.querySelector('#retry-action [data-command=test]')?.textContent==='Prova lo stacco' && document.querySelector('#commands.launch-controls')?.children.length===1 && document.querySelector('#commands [data-command=start]')?.textContent==='Avvia'",
   );
   await click("[data-command=test]");
   await wait("document.querySelector('#phase').textContent==='Prima parte'");
@@ -712,6 +712,9 @@ try {
     false,
   );
   await click("#advanced summary");
+  await wait(
+    "(()=>{const b=document.querySelector('#transport [data-command=pause]');return b?.getAttribute('aria-label')==='Metti in pausa' && !b.textContent.trim() && b.querySelector('use')?.getAttribute('href').endsWith('#pause') && b.getBoundingClientRect().width>=44})()",
+  );
   await click("[data-command=pause]");
   await wait("document.querySelector('#phase').textContent==='Film in pausa'");
   await run(
@@ -753,7 +756,7 @@ try {
   await click("#advanced summary");
   await click("[data-command=stop]");
   await wait(
-    "document.querySelector('#dialog.stop-confirmation')?.open === true",
+    "document.querySelector('#dialog.confirmation')?.open && document.querySelector('#yes').textContent==='Termina prova' && document.querySelector('#yes use').getAttribute('href').endsWith('#trash') && document.activeElement.id==='no'",
   );
   await screen("04b-conferma");
   await click("#no");
@@ -784,6 +787,22 @@ try {
   await click("[data-command=stop]");
   await click("#yes");
   await wait("!!document.querySelector('#commands [data-command=start]')");
+  await click("[data-command=start]");
+  await wait(
+    "document.querySelector('#advanced').hidden===false && !document.querySelector('#retry-action button')",
+  );
+  await click("#advanced summary");
+  await wait(
+    "document.querySelector('#stop-control button')?.textContent==='Termina proiezione' && document.querySelector('#stop-control use').getAttribute('href').endsWith('#trash')",
+  );
+  await click("[data-command=stop]");
+  await wait(
+    "document.querySelector('#yes')?.textContent==='Termina proiezione' && document.querySelector('#yes use').getAttribute('href').endsWith('#trash')",
+  );
+  await click("#yes");
+  await wait(
+    "document.querySelector('#commands [data-command=start]')?.textContent==='Avvia'",
+  );
   console.log(
     "Telecomando LAN, PIN, prerogative host, proiezione e ripresa manuale OK",
   );
@@ -954,6 +973,10 @@ try {
   await go("/progetti");
   await wait("document.querySelectorAll('.library-card').length===2");
   await click(".library-card.active [data-delete]");
+  await wait(
+    "document.querySelector('#dialog.confirmation')?.open && document.querySelector('.confirm-project strong').textContent==='Una sala al tramonto' && document.activeElement.id==='no'",
+  );
+  await screen("07-elimina-proiezione");
   await click("#no");
   assert.equal(
     (await run("document.querySelectorAll('.library-card').length")).value,
@@ -1018,6 +1041,10 @@ try {
     );
   }
   await click("#exit-server");
+  await wait(
+    "document.querySelector('#dialog.confirmation')?.open && document.querySelector('#yes')?.textContent==='Spegni' && parseFloat(getComputedStyle(document.querySelector('#confirm-message')).paddingBottom)>=20 && !document.querySelector('.confirm-project')",
+  );
+  await screen("08-spegni-server");
   await click("#no");
   await wait("!document.querySelector('#dialog').open");
   await click("#exit-server");

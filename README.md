@@ -6,7 +6,7 @@ Regia di proiezione per Windows x64. Il computer di sala riproduce il film con L
 
 1. Sul PC collegato al proiettore installa VLC 3 a 64 bit e avvia **Intervallo.exe**.
 2. In **Guida rapida** scegli **Apri la demo**, poi **Prova lo stacco**. Il breve film e i due cartelli sono inclusi.
-3. Al cartello finale premi **Riprendi film**. La prova sullo schermo principale si apre in finestra. Per la proiezione a pieno schermo scegli **Avvia dall’inizio**.
+3. Al cartello finale premi **Riprendi film**. La prova sullo schermo principale si apre in finestra. Per la proiezione a pieno schermo scegli **Avvia**.
 4. Per usare il telefono, inquadra il QR di **Collegamento remoto** nella panoramica del PC di sala e inserisci il PIN al primo accesso. Su un secondo PC puoi aprire l’indirizzo indicato in **Postazione**. Se Windows chiede l’accesso alla rete, consenti la rete privata della sala.
 
 Sul PC di proiezione si apre una finestra di Intervallo con un proprio profilo WebView2. Se la finestra non riesce a caricare la regia, puoi riprovare o aprire l’indirizzo nel browser. Il server resta nell’area di notifica di Windows anche dopo la chiusura della finestra o del pannello dettagli. Un secondo avvio riapre la stessa regia. A proiezione ferma scegli **Postazione → Spegni** sul PC host. Puoi anche fare clic destro sull’icona accanto all’orologio e scegliere **Esci da Intervallo…**.
@@ -17,7 +17,7 @@ Sul PC di proiezione **Collega da questo PC** apre la finestra di Windows e cons
 
 In **Prima del film** puoi aggiungere cartelli di benvenuto o clip. La prima parte inizia automaticamente dopo l’ultimo contenuto. **Prova lo stacco** comincia cinque secondi prima dell’intervallo. Puoi disegnare una variante con titolo e colori o scegliere immagini tue. Usa **Aggiungi contenuto** per inserire cartelli e video. Puoi sostituire ciascun elemento con il + sull’anteprima, rimuoverlo o spostarlo dalla maniglia con mouse, tocco o frecce della tastiera. La selezione del video compila la durata. Per l’ultimo contenuto della pausa scegli la ripresa automatica per impostare minuti e secondi, oppure quella manuale per mantenerlo in sala fino al comando **Riprendi film**. La verifica finale controlla file, leggibilità del film, posizione dello stacco e uscita video.
 
-In **Telecomando → Controlli avanzati** puoi mettere in pausa il film, continuare o saltare di dieci secondi. Lo schermo di proiezione viene portato davanti all’avvio. I salti nella prima parte si fermano al limite dello stacco. Per interrompere la proiezione, apri la stessa sezione e conferma **Ferma proiezione**.
+In **Telecomando → Controlli avanzati** puoi mettere in pausa il film, continuare o saltare di dieci secondi. Lo schermo di proiezione viene portato davanti all’avvio. I salti nella prima parte si fermano al limite dello stacco. Per interrompere la proiezione, apri la stessa sezione e conferma **Termina proiezione**.
 
 **Le proiezioni** raccoglie i progetti salvati. **Personalizza → Immagine della sala** permette di scegliere fra quattro figure vintage. Salva la scelta per riconoscere la sala accanto a **La mia sala** nel menu laterale, nella scheda del browser e nelle icone della finestra e dell’area di notifica di Windows. La figura è intera e trasparente in tutte le dimensioni. Le postazioni collegate alla stessa sala condividono la scelta. Dopo il primo avvio, apri **Intervallo** dal menu Start di Windows per vedere l’icona scelta anche a regia chiusa. Il file .exe distribuito ha come icona incorporata la Bruna classica.
 

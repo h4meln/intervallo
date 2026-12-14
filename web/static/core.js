@@ -1,3 +1,4 @@
+import { picture } from "./branding.js";
 import { enhanceSelects } from "./select.js";
 
 export const $ = (selector) => document.querySelector(selector);
@@ -253,7 +254,8 @@ async function connect(render) {
 }
 export function modal(title, html) {
   const dialog = $("#dialog");
-  dialog.classList.remove("stop-confirmation");
+  dialog.classList.remove("confirmation");
+  dialog.removeAttribute("aria-describedby");
   $("#dialog-title").textContent = title;
   $("#dialog-body").innerHTML = html;
   $("#dismiss").disabled = false;
@@ -442,28 +444,45 @@ export async function imageURL(path) {
   if (!r.ok) throw new Error("Anteprima non disponibile.");
   return URL.createObjectURL(await r.blob());
 }
-export async function confirmAction(title, text, label, symbol = "check") {
+export async function confirmAction(
+  title,
+  text,
+  label,
+  symbol,
+  { project, cancelLabel = "Annulla" } = {},
+) {
+  const subject = project
+    ? `<div class="confirm-project" id="confirm-project">
+    <span class="confirm-cover" aria-hidden="true"></span>
+    <div><strong>${esc(project.Name)}</strong><small>${fileName(baseName(project.Film))}</small></div>
+  </div>`
+    : "";
   const d = modal(
     title,
-    "<p>" +
-      esc(text) +
-      '</p><div class="actions"><button id="no" class="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#close"></use></svg>Annulla</button><button id="yes" class="button primary">' +
-      icon(symbol) +
-      esc(label) +
-      "</button></div>",
+    `${subject}<p id="confirm-message">${esc(text)}</p>
+    <div class="confirm-actions">
+      <button type="button" class="button" id="no">${icon("back")}${esc(cancelLabel)}</button>
+      <button type="button" class="button" id="yes">${icon(symbol)}${esc(label)}</button>
+    </div>`,
   );
+  d.classList.add("confirmation");
+  d.setAttribute(
+    "aria-describedby",
+    project ? "confirm-project confirm-message" : "confirm-message",
+  );
+  $("#dialog-title").insertAdjacentHTML(
+    "afterbegin",
+    '<span class="confirm-emblem">' + icon(symbol) + "</span>",
+  );
+  if (project) picture(d.querySelector(".confirm-cover"), project.Cover);
+  $("#no").focus({ preventScroll: true });
   return new Promise((resolve) => {
-    if (symbol === "stop") {
-      d.classList.add("stop-confirmation");
-      $("#no").innerHTML = icon("back") + "Torna al telecomando";
-      $("#no").focus();
-    }
-    let yes = false;
+    let confirmed = false;
     $("#no").onclick = () => d.close();
     $("#yes").onclick = () => {
-      yes = true;
+      confirmed = true;
       d.close();
     };
-    d.addEventListener("close", () => resolve(yes), { once: true });
+    d.addEventListener("close", () => resolve(confirmed), { once: true });
   });
 }
