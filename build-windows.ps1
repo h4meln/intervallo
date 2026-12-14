@@ -1,4 +1,4 @@
-param([string]$OutputPath='Intervallo-Studio.exe')
+param([string]$OutputPath='Intervallo.exe')
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 $target = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot $OutputPath))

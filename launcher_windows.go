@@ -15,7 +15,7 @@ import (
 const (
 	reopenMessage            = 0x8005
 	consoleCapabilityMessage = 0x8008
-	consoleCapability        = 3
+	consoleCapability        = 4
 )
 
 func wide(value string) *uint16 { p, _ := syscall.UTF16PtrFromString(value); return p }
@@ -86,7 +86,7 @@ func showFailure(err error) {
 		fmt.Fprintln(os.Stderr, err)
 		return
 	}
-	user32.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(wide(err.Error()))), uintptr(unsafe.Pointer(wide("Intervallo Studio"))), 0x10)
+	user32.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(wide(err.Error()))), uintptr(unsafe.Pointer(wide("Intervallo"))), 0x10)
 }
 func (host *hostWindow) proc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 	if host.taskbarCreated != 0 && uintptr(msg) == host.taskbarCreated {
@@ -177,7 +177,7 @@ func (host *hostWindow) run(class string) error {
 		return err
 	}
 	defer user32.NewProc("UnregisterClassW").Call(uintptr(unsafe.Pointer(host.className)), host.instance)
-	host.window, _, err = user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(host.className)), uintptr(unsafe.Pointer(wide("Intervallo Studio · PC di proiezione"))), 0x00CA0000, 0x80000000, 0x80000000, 510, 330, 0, 0, host.instance, 0)
+	host.window, _, err = user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(host.className)), uintptr(unsafe.Pointer(wide("Intervallo · PC di proiezione"))), 0x00CA0000, 0x80000000, 0x80000000, 510, 330, 0, 0, host.instance, 0)
 	if host.window == 0 {
 		return err
 	}

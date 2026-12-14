@@ -1,14 +1,11 @@
 import {
   $,
   api,
-  icon,
-  action,
   boot,
   active,
   phases,
   readDraft,
   watch,
-  demo,
   notice,
 } from "./core.js";
 import { picture } from "./branding.js";
@@ -45,7 +42,6 @@ boot((initial, access) => {
     $("#hero-sub").textContent =
       "Scegli il film e decidi quando fare intervallo.";
     $("#hero-action").href = "/prepara/film";
-    $("#hero-action").innerHTML = icon("plus") + "Prepara proiezione";
     if (playing || has) {
       $("#hero-title").textContent = playing
         ? data.state.Rehearsal
@@ -57,27 +53,23 @@ boot((initial, access) => {
           " · Apri il telecomando per controllare la sala."
         : "Proiezione selezionata. Puoi provare lo stacco o avviare il film dal telecomando.";
       $("#hero-action").href = "/diretta";
-      $("#hero-action").innerHTML = icon("live") + "Apri telecomando";
     } else if (draft?.p?.Film) {
       $("#hero-title").textContent = "Riprendi la preparazione.";
       $("#hero-sub").textContent =
         draft.p.Name || "La tua bozza è pronta su questo dispositivo.";
-      $("#hero-action").innerHTML = icon("edit") + "Continua la bozza";
     }
-    $("#demo").disabled = playing;
-    $("#demo").onclick = (e) => action(e.currentTarget, demo);
     const widgets = $("#widgets");
     widgets.innerHTML = tiles(data, access, { grip });
     const list = widgets.querySelector("[data-widget=sequence] .rundown");
     if (list && !playing && list.querySelector(".drag-grip")) {
-      reorderList(list, "[data-segment]", async (from, to) => {
+      reorderList(list, "[data-order]", async (from, to) => {
         if (saving) return;
         saving = true;
         list.inert = true;
         const plan = structuredClone(p);
         editSequence(plan);
-        const timed = moveSegment(plan, from, to);
         try {
+          const timed = moveSegment(plan, from, to);
           await api("studio/save", {
             Project: plan,
             Base: data.revision,
@@ -98,8 +90,9 @@ boot((initial, access) => {
           previous = "";
           render(await api("status"));
           widgets
-            .querySelectorAll(".drag-grip")
-            [to]?.focus({ preventScroll: true });
+            .querySelectorAll("[data-order]")
+            [to]?.querySelector(".drag-grip")
+            ?.focus({ preventScroll: true });
         } catch (e) {
           notice(e.message, true);
         }

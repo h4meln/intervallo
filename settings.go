@@ -19,6 +19,7 @@ func readConfig(name string) (Config, error) {
 	if c.Project.Name == "" {
 		return c, errors.New("il documento non contiene un progetto")
 	}
+	c.Appearance.Widgets = defaultAppearance().Widgets
 	// Before 0.8 the room shared one cover across all saved shows.
 	if cover := c.Appearance.Cover; cover != "" {
 		if c.Project.Film != "" && c.Project.Cover == "" {

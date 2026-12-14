@@ -3,6 +3,7 @@ import {
   baseName,
   duration,
   esc,
+  fileName,
   icon,
   intervalDuration,
   runList,
@@ -11,19 +12,21 @@ import {
 import { editSequence } from "./plan.js";
 
 const glyph = { show: "film", sequence: "list", connection: "network" };
-export function tiles(data, access, { preview = false, grip } = {}) {
+export function tiles(data, access, { grip } = {}) {
   const p = data.project,
     has = Boolean(p.Film),
     playing = active(data.state);
   const link = (url, name, symbol) =>
-    preview
-      ? ""
-      : '<a class="tile-link" href="' +
-        url +
-        '">' +
-        icon(symbol) +
-        esc(name) +
-        "</a>";
+    '<a class="tile-link" href="' +
+    url +
+    '">' +
+    icon(symbol) +
+    esc(name) +
+    "</a>";
+  const arrowLink = () =>
+    '<a class="widget-arrow" href="/diretta" aria-label="Apri il telecomando">' +
+    icon("arrow") +
+    "</a>";
   function show() {
     if (!has)
       return (
@@ -35,13 +38,13 @@ export function tiles(data, access, { preview = false, grip } = {}) {
       esc(p.Name) +
       '</h3><p class="file-caption">' +
       icon("film") +
-      esc(baseName(p.Film)) +
+      fileName(baseName(p.Film)) +
       '</p><dl class="show-stats"><div><dt>Stacco del film</dt><dd>' +
       duration(p.Cut) +
       "</dd></div><div><dt>Intervallo programmato</dt><dd>" +
       duration(intervalDuration(p)) +
       "</dd></div></dl>" +
-      link("/diretta", "Apri telecomando", "live")
+      arrowLink()
     );
   }
   function sequence() {
@@ -52,7 +55,7 @@ export function tiles(data, access, { preview = false, grip } = {}) {
       );
     const plan = structuredClone(p);
     if (!playing) editSequence(plan);
-    const editable = !playing && !preview && plan.Sequence?.length > 1;
+    const editable = !playing && (plan.Sequence?.length || plan.LeadIn?.length);
     return (
       (editable
         ? '<p class="tile-hint">Trascina i contenuti dell’intervallo per cambiare l’ordine.</p>'
@@ -69,7 +72,7 @@ export function tiles(data, access, { preview = false, grip } = {}) {
     if (!access.local)
       return (
         "<h3>Telecomando associato</h3><p>Puoi controllare la proiezione da questo dispositivo.</p>" +
-        link("/diretta", "Apri telecomando", "live")
+        arrowLink()
       );
     const url = access.urls?.[0];
     if (!url)
@@ -87,25 +90,18 @@ export function tiles(data, access, { preview = false, grip } = {}) {
     );
   }
   const contents = { show, sequence, connection };
-  return (
-    data.appearance.Widgets.filter((w) => w.Visible)
-      .map(
-        (w) =>
-          '<article data-widget="' +
-          w.Key +
-          '" class="widget ' +
-          (w.Size === "wide" ? "wide" : "") +
-          '"><div class="widget-head"><span class="tile-icon">' +
-          icon(glyph[w.Key]) +
-          "</span><h2>" +
-          esc(w.Title || widgetNames[w.Key]) +
-          "</h2></div>" +
-          contents[w.Key]() +
-          "</article>",
-      )
-      .join("") ||
-    (preview
-      ? "<p>Tutti i riquadri sono nascosti.</p>"
-      : link("/aspetto", "Aggiungi riquadri", "sliders"))
-  );
+  return data.appearance.Widgets.map(
+    (w) =>
+      '<article data-widget="' +
+      w.Key +
+      '" class="widget ' +
+      (w.Size === "wide" ? "wide" : "") +
+      '"><div class="widget-head"><span class="tile-icon">' +
+      icon(glyph[w.Key]) +
+      "</span><h2>" +
+      esc(w.Title || widgetNames[w.Key]) +
+      "</h2></div>" +
+      contents[w.Key]() +
+      "</article>",
+  ).join("");
 }

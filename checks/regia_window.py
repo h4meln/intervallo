@@ -17,7 +17,7 @@ user.GetWindowThreadProcessId.argtypes = [W.HWND, ctypes.POINTER(W.DWORD)]
 user.GetWindowTextW.argtypes = [W.HWND, W.LPWSTR, ctypes.c_int]
 user.IsWindowVisible.argtypes = [W.HWND]
 user.PostMessageW.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM]
-base = "Intervallo Studio · "
+base = "Intervallo · "
 host_title = base + "PC di proiezione"
 home_title = base + "Panoramica"
 station_title = base + "Postazione e rete"
@@ -74,12 +74,12 @@ def check_upgrade(previous, current):
         env.pop("INTERVALLO_NO_BROWSER", None)
         old = subprocess.Popen([str(previous)], env=env, stdout=subprocess.DEVNULL)
         try:
-            wait_window(old.pid, host_title)
+            wait_window(old.pid, "Intervallo Studio · PC di proiezione")
             launch = subprocess.run([str(current)], env=env | {"INTERVALLO_NO_BROWSER": "1"},
                                     capture_output=True, timeout=8, check=True)
             assert b"versione precedente" in launch.stderr
             assert old.poll() is None
-            handle = wait_window(old.pid, host_title)
+            handle = wait_window(old.pid, "Intervallo Studio · PC di proiezione")
             post(handle, 0x111, 104)
             post(wait_window(old.pid, "Esci da Intervallo Studio"), 0x111, 6)
             assert old.wait(10) == 0
@@ -100,7 +100,7 @@ def main():
         print("Apri regia, riutilizzo della pagina esistente e riapertura verificati.")
         return
 
-    exe = Path(__file__).resolve().parents[1] / os.environ.get("INTERVALLO_TEST_BINARY", "Intervallo-Studio.exe")
+    exe = Path(__file__).resolve().parents[1] / os.environ.get("INTERVALLO_TEST_BINARY", "Intervallo.exe")
     if args.previous:
         check_upgrade(args.previous.resolve(), exe)
     with tempfile.TemporaryDirectory(prefix="regia-webview-", ignore_cleanup_errors=True) as temp:
@@ -142,7 +142,7 @@ def main():
                         break
                     time.sleep(.05)
             assert len(handles) == 4, "La finestra deve usare quattro icone Windows diverse"
-            link = Path(temp, "Microsoft", "Windows", "Start Menu", "Programs", "Intervallo Studio", "Intervallo Studio.lnk")
+            link = Path(temp, "Microsoft", "Windows", "Start Menu", "Programs", "Intervallo", "Intervallo.lnk")
             # Read the link as the Windows shell would. All fixtures stay under the test profile.
             read_lnk = "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:STUDIO_TEST_LINK); " + \
                        "[Console]::WriteLine($s.TargetPath); [Console]::WriteLine($s.IconLocation)"

@@ -22,7 +22,7 @@ THE SOFTWARE.
 
 
 ILLUSTRAZIONI DELLA SALA
-Quattro figure derivate dalla tavola fornita per Intervallo Studio, «Vintage Four-Panel Pin-Up Signs». Scontorno con ImageGen. Le icone riproducono le figure intere su una tela trasparente.
+Quattro figure derivate dalla tavola fornita per Intervallo, «Vintage Four-Panel Pin-Up Signs». Scontorno con ImageGen. Le icone riproducono le figure intere su una tela trasparente.
 
 COPERTINA DELLA REGIA
 File: web/static/sala.jpg. Strumento integrato ImageGen.

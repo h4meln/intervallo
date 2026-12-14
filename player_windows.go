@@ -174,7 +174,7 @@ func openScreen(display Display, rehearsal bool) (*Screen, error) {
 			height = width*9/16 + 40
 			left += display.Width - int32(width) - 16
 			top += 30
-			title, _ = syscall.UTF16PtrFromString("Intervallo Studio · Prova dello stacco")
+			title, _ = syscall.UTF16PtrFromString("Intervallo · Prova dello stacco")
 		}
 		create := user32.NewProc("CreateWindowExW")
 		const clipChildren = 0x02000000

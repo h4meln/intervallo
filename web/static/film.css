@@ -30,9 +30,6 @@
   color: white;
   font-size: 0.8rem;
 }
-#filmstrip button:has(canvas):hover {
-  outline: 2px solid var(--accent);
-}
 .film-form {
   display: grid;
   gap: var(--gap);

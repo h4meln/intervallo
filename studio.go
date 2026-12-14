@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 //go:embed web/views/*.html web/static/* media/*
@@ -136,7 +138,7 @@ type Appearance struct {
 }
 
 func defaultAppearance() Appearance {
-	return Appearance{RoomIcon: roomIcons[0].Key, Room: "Sala principale", Theme: "carta", Accent: "terracotta", Density: "ampia", Widgets: []Widget{{"show", "wide", "", true}, {"sequence", "normal", "", true}, {"connection", "normal", "", true}}}
+	return Appearance{RoomIcon: roomIcons[0].Key, Room: "Sala principale", Theme: "carta", Accent: "terracotta", Density: "ampia", Widgets: []Widget{{"connection", "normal", "", true}, {"show", "normal", "", true}, {"sequence", "wide", "", true}}}
 }
 func (a Appearance) valid() bool {
 	if roomIconIndex(a.RoomIcon) < 0 || strings.TrimSpace(a.Room) == "" || len([]rune(a.Room)) > 60 || !slices.Contains([]string{"carta", "notte"}, a.Theme) || !slices.Contains([]string{"terracotta", "petrolio", "indaco"}, a.Accent) || !slices.Contains([]string{"ampia", "compatta"}, a.Density) || len(a.Widgets) != 3 {
@@ -194,6 +196,13 @@ func (app *App) studioAPI(w http.ResponseWriter, r *http.Request, local bool) bo
 	}
 	if r.Method == "GET" && r.URL.Path == "/api/studio/engine" {
 		engine, err := loadEngine()
+		if err == nil && r.URL.Query().Get("probe") == "1" {
+			var file string
+			file, err = app.snapshotCatalog().resolve("studio/Una sala al tramonto.mp4")
+			if err == nil {
+				_, err = durationMS(file)
+			}
+		}
 		if err != nil {
 			answer(w, map[string]any{"ready": false, "detail": err.Error()})
 		} else {
@@ -207,6 +216,8 @@ func (app *App) studioAPI(w http.ResponseWriter, r *http.Request, local bool) bo
 			reject(w, 404, errors.New("Immagine non disponibile."))
 			return true
 		}
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.Header().Set("Vary", "Cookie, X-Pin")
 		w.Header().Del("Content-Type")
 		http.ServeFile(w, r, file)
 		return true
@@ -245,19 +256,43 @@ func (app *App) studioAPI(w http.ResponseWriter, r *http.Request, local bool) bo
 		}
 		next := app.config
 		a.Cover = ""
+		a.Widgets = defaultAppearance().Widgets
 		next.Appearance = a
 		err = app.save(next)
-	case "POST /api/studio/unpair-all":
+	case "GET /api/studio/devices", "POST /api/studio/unpair":
 		if !local {
-			reject(w, 403, errors.New("Rimuovi le associazioni dal PC di proiezione."))
+			reject(w, 403, errors.New("Gestisci i dispositivi dal PC di sala."))
+			return true
+		}
+		if r.Method == "GET" {
+			type device struct {
+				ID, Name string
+				Expires  int64
+			}
+			devices := []device{}
+			for id, expires := range app.config.Devices {
+				if expires > time.Now().Unix() && len(id) == 64 {
+					devices = append(devices, device{id, app.config.DeviceNames[id], expires})
+				}
+			}
+			slices.SortFunc(devices, func(a, b device) int { return strings.Compare(a.ID, b.ID) })
+			answer(w, devices)
+			return true
+		}
+		var input struct{ ID string }
+		if err = decode(&input); err != nil {
+			break
+		}
+		if _, ok := app.config.Devices[input.ID]; !ok {
+			reject(w, 404, errors.New("Dispositivo già scollegato."))
 			return true
 		}
 		next := app.config
-		next.Devices = nil
+		next.Devices = maps.Clone(next.Devices)
+		next.DeviceNames = maps.Clone(next.DeviceNames)
+		delete(next.Devices, input.ID)
+		delete(next.DeviceNames, input.ID)
 		err = app.save(next)
-		if err == nil {
-			app.previewToken = token(32)
-		}
 	case "POST /api/studio/delete":
 		var input struct{ ID, Base string }
 		if err = decode(&input); err != nil {

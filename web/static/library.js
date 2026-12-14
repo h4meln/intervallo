@@ -14,6 +14,7 @@ import {
   notice,
   demo,
 } from "./core.js";
+import { picture } from "./branding.js";
 boot(async (data) => {
   const list = await api("studio/library"),
     host = $("#projects");
@@ -51,15 +52,18 @@ boot(async (data) => {
       const card = document.createElement("article");
       card.className = "library-card" + (selected ? " active" : "");
       card.innerHTML =
-        '<span class="eyebrow">' +
+        '<div class="archive-cover" aria-hidden="true"></div><span class="eyebrow">' +
         (selected ? "Selezionata" : "Salvata") +
-        "</span><h2>" +
+        '</span><h2><button class="open-project" aria-label="Apri il telecomando di ' +
         esc(p.Name) +
-        "</h2><p>Stacco " +
+        '">' +
+        esc(p.Name) +
+        "</button></h2><p>Stacco " +
         duration(p.Cut) +
         " · Pausa " +
         duration(intervalDuration(p)) +
-        '</p><div class="actions"><button class="button primary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#live"></use></svg>Apri telecomando</button><button class="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#edit"></use></svg>Modifica</button><button class="button subtle"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#copy"></use></svg>Duplica</button><button class="button danger-quiet" data-delete><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#trash"></use></svg>Elimina</button></div>';
+        '</p><div class="actions"><button class="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#edit"></use></svg>Modifica</button><button class="button subtle"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#copy"></use></svg>Duplica</button><button class="button danger-quiet" data-delete><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#trash"></use></svg>Elimina</button></div>';
+      picture(card.querySelector(".archive-cover"), p.Cover);
       const [open, change, copy, remove] = card.querySelectorAll("button");
       open.disabled = active(data.state) && !selected;
       change.disabled = copy.disabled = active(data.state);

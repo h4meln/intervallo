@@ -21,6 +21,7 @@ import (
 
 type CardDesign struct{ Title, Subtitle, Style string }
 type Project struct {
+	LeadIn                                          []Segment `json:",omitempty"`
 	Cover                                           string    `json:"Cover,omitempty"`
 	Sequence                                        []Segment `json:",omitempty"`
 	AutoResume                                      bool      `json:",omitempty"`
@@ -31,13 +32,14 @@ type Project struct {
 	Cut, OpeningSeconds, LoopSeconds, ResumeSeconds int
 }
 type Config struct {
-	Devices    map[string]int64 `json:"Devices,omitempty"`
-	Linked     map[string]string
-	Library    []Project
-	Appearance Appearance
-	Display    string
-	Roots      []string
-	Project    Project
+	DeviceNames map[string]string `json:",omitempty"`
+	Devices     map[string]int64  `json:"Devices,omitempty"`
+	Linked      map[string]string
+	Library     []Project
+	Appearance  Appearance
+	Display     string
+	Roots       []string
+	Project     Project
 }
 type State struct {
 	Paused              bool
@@ -50,7 +52,6 @@ type App struct {
 	onRoomIconChange func()
 	quit             chan struct{}
 	resumeMS         int
-	previewToken     string
 	recovery         string
 	sync.Mutex
 	config          Config
@@ -91,7 +92,7 @@ func main() {
 		return
 	}
 	defer syscall.CloseHandle(mutex)
-	app := &App{quit: make(chan struct{}), previewToken: token(32), configPath: filepath.Join(dir, "progetto.json"), pin: strings.ToUpper(token(4)), importDir: filepath.Join(dir, "Importati"), importSlot: make(chan struct{}, 1)}
+	app := &App{quit: make(chan struct{}), configPath: filepath.Join(dir, "progetto.json"), pin: strings.ToUpper(token(4)), importDir: filepath.Join(dir, "Importati"), importSlot: make(chan struct{}, 1)}
 	app.config.Project = Project{Name: "Prima proiezione", Cut: 60, OpeningSeconds: 5, LoopSeconds: 20}
 	app.state.Phase = "idle"
 	if err := app.restoreConfig(); err != nil {
@@ -214,10 +215,13 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/api/access" && r.Method == "GET" {
-		payload := map[string]any{"local": local, "paired": local || app.knownDevice(r)}
+		paired := local || app.knownDevice(r)
+		payload := map[string]any{"local": local, "paired": paired}
 		if local {
 			payload["urls"] = app.localURLs
 			payload["pin"] = app.pin
+		} else if key := app.deviceKey(r); key != "" && paired {
+			payload["deviceCode"] = strings.ToUpper(key[:6])
 		}
 		answer(w, payload)
 		return
@@ -302,9 +306,6 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch r.Method + " " + r.URL.Path {
 	case "GET /api/status":
-		if !local {
-			http.SetCookie(w, &http.Cookie{Name: "studio-preview", Value: app.previewToken, Path: "/api/studio/clip", HttpOnly: true, SameSite: http.SameSiteStrictMode})
-		}
 		roots := make([]string, len(app.config.Roots))
 		for i, root := range app.config.Roots {
 			roots[i] = filepath.Base(root)
@@ -426,6 +427,12 @@ func (catalog mediaCatalog) validate(p Project) error {
 		p.ResumeSeconds < 0 || p.ResumeSeconds > 86400)) {
 		return errors.New("Controlla il titolo, il punto di stacco e le durate.")
 	}
+	if len(p.LeadIn) > 128 {
+		return errors.New("Scegli al massimo 128 contenuti prima del film.")
+	}
+	if err := catalog.validateItems(p.LeadIn, false); err != nil {
+		return fmt.Errorf("Prima del film: %w", err)
+	}
 	if p.Sequence != nil {
 		return catalog.validateSequence(p)
 	}
@@ -500,11 +507,11 @@ func (app *App) control(action string) error {
 		app.state.Rehearsal = action == "test"
 		app.vlc, err = launchPlayer(app.config.Display, action == "test", app.config.Appearance.RoomIcon)
 		if err == nil {
-			start := 0
 			if action == "test" {
-				start = max(p.cutMS()-5000, 0)
+				err = app.enter("first", p.Film, max(p.cutMS()-5000, 0), 0)
+			} else {
+				err = app.leadIn(0)
 			}
-			err = app.enter("first", p.Film, start, 0)
 		}
 	case "show-screen":
 		if app.vlc == nil || !app.running() {
@@ -525,6 +532,10 @@ func (app *App) control(action string) error {
 		app.state.Position = status.Time
 		err = app.beginBreak(status.TimeMS)
 	case "next":
+		if app.state.Phase == "lead" {
+			err = app.leadIn(app.state.SegmentIndex + 1)
+			break
+		}
 		if app.state.Phase != "segment" {
 			return errors.New("Nessun elemento da avanzare.")
 		}
@@ -599,11 +610,19 @@ func (app *App) tick() error {
 			app.closePlayer()
 			app.state.Phase = "done"
 		}
-	case "segment", "holding":
-		if app.state.Phase == "segment" && app.state.Remaining == 0 {
-			return app.showSegment(app.state.SegmentIndex + 1)
+	case "lead", "segment", "holding":
+		var item Segment
+		if app.state.Phase == "lead" {
+			if app.state.Remaining == 0 {
+				return app.leadIn(app.state.SegmentIndex + 1)
+			}
+			item = p.LeadIn[app.state.SegmentIndex]
+		} else {
+			if app.state.Phase == "segment" && app.state.Remaining == 0 {
+				return app.showSegment(app.state.SegmentIndex + 1)
+			}
+			item = p.Sequence[app.state.SegmentIndex]
 		}
-		item := p.Sequence[app.state.SegmentIndex]
 		if item.Kind == "video" && status.State == "ended" {
 			file, err := app.resolve(item.File)
 			if err != nil {

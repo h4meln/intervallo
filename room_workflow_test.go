@@ -31,7 +31,7 @@ func TestDeviceSurvivesRestartAndRevocation(t *testing.T) {
 	if err != nil || strings.Contains(string(raw), device.Value) {
 		t.Fatal("invalid device storage")
 	}
-	restart := &App{configPath: app.configPath, pin: "NEWPIN", previewToken: token(32)}
+	restart := &App{configPath: app.configPath, pin: "NEWPIN"}
 	if err := restart.restoreConfig(); err != nil {
 		t.Fatal(err)
 	}
@@ -46,10 +46,17 @@ func TestDeviceSurvivesRestartAndRevocation(t *testing.T) {
 	if get("status").Code != 200 || !strings.Contains(get("access").Body.String(), `"paired":true`) {
 		t.Fatal("association lost on restart")
 	}
-	if call(t, restart, "POST", "/api/studio/unpair-all", "{}", true, restart.pin).Code != 403 {
+	list := call(t, restart, "GET", "/api/studio/devices", "", false, "")
+	var devices []struct{ ID string }
+	if err := json.Unmarshal(list.Body.Bytes(), &devices); err != nil || len(devices) != 1 {
+		t.Fatal("device list", err)
+	}
+	other := call(t, restart, "POST", "/api/pair", `{"Name":"Secondo PC"}`, true, restart.pin).Result().Cookies()[0]
+	body := `{"ID":"` + devices[0].ID + `"}`
+	if call(t, restart, "POST", "/api/studio/unpair", body, true, restart.pin).Code != 403 {
 		t.Fatal("remote revoke allowed")
 	}
-	if call(t, restart, "POST", "/api/studio/unpair-all", "{}", false, "").Code != 200 {
+	if call(t, restart, "POST", "/api/studio/unpair", body, false, "").Code != 200 {
 		t.Fatal("host revoke failed")
 	}
 	if err := restart.restoreConfig(); err != nil {
@@ -57,6 +64,10 @@ func TestDeviceSurvivesRestartAndRevocation(t *testing.T) {
 	}
 	if get("status").Code != 401 || get("studio/clip?path=studio%2FUna%20sala%20al%20tramonto.mp4").Code != http.StatusUnauthorized {
 		t.Fatal("revocation not persisted")
+	}
+	device = other
+	if get("status").Code != 200 {
+		t.Fatal("second device lost its association")
 	}
 }
 

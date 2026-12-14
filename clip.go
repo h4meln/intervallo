@@ -1,7 +1,6 @@
 package main
 
 import (
-	"crypto/subtle"
 	"fmt"
 	"mime"
 	"net/http"
@@ -10,18 +9,11 @@ import (
 	"time"
 )
 
-// The media element cannot attach the operator's PIN header to byte-range requests.
-// Its separate, host-only session cookie authorizes preview playback on this route.
+// The same device cookie authorizes byte ranges and the rest of the remote controls.
 func (app *App) serveClip(w http.ResponseWriter, r *http.Request, local bool) {
 	if !local && !app.knownDevice(r) {
-		cookie, err := r.Cookie("studio-preview")
-		app.Lock()
-		expected := app.previewToken
-		app.Unlock()
-		if err != nil || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(expected)) != 1 {
-			http.Error(w, "Associa prima il dispositivo alla sala.", http.StatusUnauthorized)
-			return
-		}
+		http.Error(w, "Associa prima il dispositivo alla sala.", http.StatusUnauthorized)
+		return
 	}
 	path, err := app.snapshotCatalog().resolve(r.URL.Query().Get("path"))
 	if err != nil || mediaKind(path) != "video" {

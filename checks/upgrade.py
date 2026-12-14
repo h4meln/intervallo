@@ -9,8 +9,8 @@ filename=directory/"progetto.json"
 # Use exactly the fields emitted by the earlier release.
 project=dict(Name="Proiezione precedente",Film="0/sala.mp4",Cut=7,Opening="0/intervallo.jpg",Loop="0/sala.mp4",Closing="0/ripresa.jpg",OpeningSeconds=1,LoopSeconds=4,ResumeSeconds=0)
 filename.write_text(json.dumps({"Roots":[str(root/"media")],"Project":project}),encoding="utf-8")
-exe=profile/"Intervallo-Studio.exe"
-shutil.copy2(root/os.environ.get("INTERVALLO_TEST_BINARY","Intervallo-Studio.exe"),exe)
+exe=profile/"Intervallo.exe"
+shutil.copy2(root/os.environ.get("INTERVALLO_TEST_BINARY","Intervallo.exe"),exe)
 env=os.environ|{"APPDATA":str(profile),"INTERVALLO_NO_BROWSER":"1"}
 client=urllib.request.build_opener(urllib.request.ProxyHandler({}))
 def launch():

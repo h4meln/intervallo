@@ -392,22 +392,6 @@ p strong {
 .hero .actions {
   margin-top: 22px;
 }
-.hero-demo {
-  background: transparent;
-  color: #fff6e6;
-  border: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-weight: 650;
-  padding: 10px;
-}
-.hero-demo:hover {
-  text-decoration: underline;
-}
-.hero-demo .icon {
-  width: 14px;
-}
 .button,
 .icon-btn {
   display: inline-flex;
@@ -837,7 +821,6 @@ legend {
 .library-card.active {
   border-color: var(--accent);
 }
-.widget-row,
 .file-row,
 .url-row {
   display: flex;
@@ -846,16 +829,6 @@ legend {
   flex-wrap: wrap;
   padding: 10px 0;
   border-top: 1px solid var(--line);
-}
-.widget-row > label:first-child {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex: 1;
-  min-width: 140px;
-}
-.widget-row select {
-  width: auto;
 }
 .url-row code {
   flex: 1;
@@ -1063,9 +1036,6 @@ dialog::backdrop {
     width: 19px;
     height: 19px;
   }
-  .widget-row select {
-    max-width: 150px;
-  }
   .panel,
   .widget,
   .library-card {
@@ -1150,10 +1120,6 @@ dialog::backdrop {
   padding: clamp(22px, 5vw, 45px);
 }
 
-.presets {
-  margin-bottom: 16px;
-  align-items: end;
-}
 .widget-settings {
   display: grid;
   gap: 8px;

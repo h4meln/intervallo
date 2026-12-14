@@ -1,4 +1,4 @@
-// Windows integration test. Start after compiling Intervallo-Studio.exe.
+// Windows integration test. Start after compiling Intervallo.exe.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
@@ -6,9 +6,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
-const testDir = await fs.mkdtemp(
-  path.join(os.tmpdir(), "intervallo-studio-test-"),
-);
+const testDir = await fs.mkdtemp(path.join(os.tmpdir(), "intervallo-test-"));
 const profile = path.join(testDir, "firefox");
 await fs.mkdir(profile);
 console.log("Artefatti di collaudo", testDir);
@@ -78,9 +76,9 @@ if (hdPreview) {
   );
   assert.equal(encoded.status, 0, encoded.stderr);
 }
-const appPath = path.join(testDir, "Intervallo-Studio.exe");
+const appPath = path.join(testDir, "Intervallo.exe");
 await fs.copyFile(
-  path.resolve(process.env.INTERVALLO_TEST_BINARY || "Intervallo-Studio.exe"),
+  path.resolve(process.env.INTERVALLO_TEST_BINARY || "Intervallo.exe"),
   appPath,
 );
 const app = spawn(appPath, [], {
@@ -371,7 +369,7 @@ try {
   await click("#choose-cover");
   await choose(path.join(samples, "intervallo.jpg"));
   await wait(
-    "document.querySelector('#cover-preview').style.backgroundImage.includes('blob:')",
+    "document.querySelector('#cover-preview').style.backgroundImage.includes('/api/studio/image') && document.querySelector('.film-source').dataset.cover === document.querySelector('#cover-preview').dataset.cover",
   );
   const linked = JSON.parse(
     await fs.readFile(
@@ -411,9 +409,9 @@ try {
       (await run("document.querySelector('#film-preview').controls")).value,
       false,
     );
-    await wait(
-      "document.querySelectorAll('#filmstrip canvas').length===5",
-      20000,
+    assert.equal(
+      (await run("!!document.querySelector('#filmstrip')")).value,
+      false,
     );
     await click("#scene-audio");
     const trial = await run(`(async()=>{
@@ -473,11 +471,16 @@ try {
       "(()=>{const v=document.querySelector('#film-preview');return !v.paused && !v.seeking && v.currentTime>v.duration*.65})()",
     );
     await click("#scene-play");
-    await click("#filmstrip button:first-child");
+
     await run(
       "(()=>{const s=document.querySelector('#scene-scrub');const r=s.getBoundingClientRect();s.dispatchEvent(new PointerEvent('pointermove',{clientX:r.left+r.width*.75}));})()",
     );
-    await wait("!document.querySelector('#hover-frame').hidden");
+    await wait(
+      "!document.querySelector('#hover-frame').hidden && !document.querySelector('#hover-frame canvas').hidden",
+    );
+    await wait(
+      "Math.abs(Number(document.querySelector('#hover-frame').dataset.frameTime) - document.querySelector('#film-preview').duration*.75)<.05",
+    );
     await screen("02a-anteprima");
     await click("#midpoint");
     await wait(
@@ -556,6 +559,29 @@ try {
   await wait("document.querySelectorAll('.sequence-item').length===3");
   await fill(".sequence-item:last-child .unit-stepper:last-child input", "0");
   await screen("02-intervallo");
+  await click(".sequence-item:nth-child(2) .reset-length");
+  await wait(
+    "document.querySelector('.sequence-item:nth-child(2) .unit-stepper:last-child input').value==='18'",
+  );
+  await fill(".sequence-item:nth-child(2) .unit-stepper:last-child input", "4");
+  await click("#add-lead");
+  await click("[data-source=stock]");
+  await click(".stock-card");
+  await wait(
+    "document.querySelectorAll('#lead-sequence .sequence-item').length===1",
+  );
+  await run(
+    "document.querySelector('#lead-sequence .drag-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))",
+  );
+  await wait(
+    "document.querySelectorAll('#sequence .sequence-item').length===4",
+  );
+  await run(
+    "document.querySelector('#sequence .drag-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}))",
+  );
+  await wait(
+    "document.querySelectorAll('#lead-sequence .sequence-item').length===1",
+  );
   await click("#next");
   await wait(
     "document.body.dataset.view==='review' && document.querySelector('#finish') && !document.querySelector('#finish').disabled",
@@ -656,6 +682,10 @@ try {
   await wait("document.querySelector('#phase').textContent==='Seconda parte'");
   await click("#advanced summary");
   await click("[data-command=stop]");
+  await wait(
+    "document.querySelector('#dialog.stop-confirmation')?.open === true",
+  );
+  await screen("04b-conferma");
   await click("#no");
   await wait("!document.querySelector('#dialog').open");
   await wait(
@@ -668,7 +698,7 @@ try {
   context = desktop;
   await go("/");
   await wait(
-    "document.querySelectorAll('[data-segment] .drag-grip').length===3",
+    "document.querySelectorAll('[data-segment] .drag-grip').length===4",
   );
   const initialFile = (
     await run("document.querySelector('[data-segment] small').textContent")
@@ -709,7 +739,9 @@ try {
       JSON.stringify(initialFile),
   );
   await go("/aspetto");
-  await wait("document.querySelectorAll('.widget-row').length===3");
+  await wait(
+    "!document.querySelector('#widget-editor,.layout-proof') && !!document.querySelector('#theme + .select-box')",
+  );
   for (const key of ["classica", "foulard", "fiocco", "cappello"]) {
     await click('input[name="room-icon"][value="' + key + '"]');
     await wait(
@@ -755,21 +787,11 @@ try {
   await click("#theme + .select-box [role=option]:nth-child(2)");
   await fill("#accent", "petrolio");
   await fill("#density", "compatta");
-  await fill(
-    "#widget-editor .widget-row:nth-child(2) .alias input",
-    "La mia scaletta",
-  );
-  await click("#widget-editor .widget-row:last-child input");
-  await run(
-    "document.querySelector('#widget-editor .widget-row:nth-child(2) .drag-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}))",
-  );
-  await click(".layout-proof summary");
-  await wait("document.querySelectorAll('#layout-preview .widget').length===2");
   await click(
     "#appearance button[type=submit],#appearance .form-footer .primary",
   );
   await wait(
-    "location.pathname==='/' && document.querySelectorAll('.widget').length===2",
+    "location.pathname==='/' && [...document.querySelectorAll('.widget')].map(e=>e.dataset.widget).join(',')==='connection,show,sequence'",
   );
   assert.equal(
     (await run("document.documentElement.dataset.theme")).value,
@@ -787,22 +809,45 @@ try {
     "getComputedStyle(document.querySelector('#sidebar')).visibility==='hidden'",
   );
   await screen("05-mobile");
+  const longName = await run(`(async()=>{
+    const el=document.querySelector('.rundown small file-name'),text=el.firstElementChild,original=text.textContent;
+    text.textContent='Proiezione-con-un-nome-molto-lungo-'.repeat(9)+'.mp4';
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const moving=el.hasAttribute('overflowing') && getComputedStyle(text).animationName==='name-sweep' && document.documentElement.scrollWidth===innerWidth;
+    text.textContent=original;
+    return moving;
+  })()`);
+  assert.equal(longName.value, true);
+  await wait(
+    "document.querySelectorAll('.rundown.sortable [data-segment] .tile-icon use').length>0",
+  );
   await click("#menu");
   await click('#navigation a[href="/progetti"]');
   await wait("document.querySelectorAll('.library-card').length===1");
-  await click(".library-card button:nth-child(2)");
+  await wait(
+    "document.querySelector('.archive-cover').style.backgroundImage.includes('/api/studio/image')",
+  );
+  await run(
+    "document.querySelector('.archive-cover').scrollIntoView({block:'center'})",
+  );
+  await wait(
+    "(()=>{const r=document.querySelector('.archive-cover').getBoundingClientRect();return !!document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('.open-project')})()",
+  );
+  await click(".library-card .actions button:first-child");
   await wait(
     "document.querySelector('#name')?.value==='Proiezione di collaudo'",
   );
   await go("/progetti");
   await wait("document.querySelectorAll('.library-card').length===1");
-  await click(".library-card button:nth-child(3)");
+  await click(".library-card .actions button:nth-child(2)");
   await wait(
     "document.querySelector('#name')?.value==='Copia di Proiezione di collaudo'",
   );
-  await go("/");
-  await wait("typeof document.querySelector('#demo')?.onclick==='function'");
-  await click("#demo");
+  await go("/guida");
+  await wait(
+    "typeof document.querySelector('#demo-guide')?.onclick==='function'",
+  );
+  await click("#demo-guide");
   await wait(
     "document.querySelector('#show-name')?.textContent==='Una sala al tramonto'",
   );
@@ -860,6 +905,18 @@ try {
   await wait(
     "typeof document.querySelector('#exit-server').onclick==='function'",
   );
+  await click("#verify-engine");
+  await wait(
+    "document.querySelector('#engine')?.textContent.includes('Video di prova letto')",
+  );
+  if (remote) {
+    await wait("!!document.querySelector('.paired-devices li button')");
+    await click(".paired-devices li button");
+    await click("#yes");
+    await wait(
+      "document.querySelector('.paired-devices ul')?.textContent.includes('Nessun dispositivo')",
+    );
+  }
   await click("#exit-server");
   await click("#no");
   await wait("!document.querySelector('#dialog').open");

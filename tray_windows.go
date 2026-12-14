@@ -36,7 +36,7 @@ type notifyIconData struct {
 func (host *hostWindow) tray(operation uintptr) bool {
 	data := notifyIconData{Window: host.window, ID: 1, Flags: 7, Callback: trayMessage, Icon: host.smallIcon}
 	data.Size = uint32(unsafe.Sizeof(data))
-	tip, _ := syscall.UTF16FromString("Intervallo Studio · Regia attiva")
+	tip, _ := syscall.UTF16FromString("Intervallo · Regia attiva")
 	copy(data.Tip[:], tip)
 	ok, _, _ := shell32.NewProc("Shell_NotifyIconW").Call(operation, uintptr(unsafe.Pointer(&data)))
 	return ok != 0
@@ -115,7 +115,7 @@ func (host *hostWindow) command(id uintptr) {
 			text = "La proiezione è in corso. Fermarla e chiudere la regia per tutti i dispositivi?"
 		}
 		host.app.Unlock()
-		result, _, _ := user32.NewProc("MessageBoxW").Call(host.window, uintptr(unsafe.Pointer(wide(text))), uintptr(unsafe.Pointer(wide("Esci da Intervallo Studio"))), 0x50124)
+		result, _, _ := user32.NewProc("MessageBoxW").Call(host.window, uintptr(unsafe.Pointer(wide(text))), uintptr(unsafe.Pointer(wide("Esci da Intervallo"))), 0x50124)
 		if result == 6 {
 			user32.NewProc("DestroyWindow").Call(host.window)
 		}

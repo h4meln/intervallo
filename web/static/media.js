@@ -1,5 +1,14 @@
 import { pickerView } from "./picker-view.js";
-import { $, esc, icon, api, modal, pin, stationAccess } from "./core.js";
+import {
+  $,
+  esc,
+  fileName,
+  icon,
+  api,
+  modal,
+  pin,
+  stationAccess,
+} from "./core.js";
 
 export function sendFile(file, onProgress = () => {}, signal) {
   return new Promise((resolve, reject) => {
@@ -80,7 +89,7 @@ export function pickFile(kind, title) {
           '<span class="media-glyph">' +
           icon(folder ? "folder" : kind === "image" ? "image" : "film") +
           "</span><span><strong>" +
-          esc(item.Name) +
+          fileName(item.Name) +
           "</strong><small>" +
           esc(detail) +
           "</small></span>" +

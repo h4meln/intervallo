@@ -65,7 +65,7 @@ func (w *regiaWindow) open(path string) {
 		width = min(width, area.right-area.left)
 		height = min(height, area.bottom-area.top)
 	}
-	hwnd, _, _ := user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(w.class)), uintptr(unsafe.Pointer(wide("Intervallo Studio"))), 0x02CF0000, 0x80000000, 0x80000000, uintptr(width), uintptr(height), 0, 0, w.host.instance, 0)
+	hwnd, _, _ := user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(w.class)), uintptr(unsafe.Pointer(wide("Intervallo"))), 0x02CF0000, 0x80000000, 0x80000000, uintptr(width), uintptr(height), 0, 0, w.host.instance, 0)
 	if hwnd == 0 {
 		openBrowser(w.target)
 		return
@@ -97,7 +97,7 @@ func (w *regiaWindow) start() {
 	w.stopSession()
 	a := &regiaSession{window: w}
 	w.attempt = a
-	setRegiaText(w.hwnd, "Intervallo Studio · Apertura regia")
+	setRegiaText(w.hwnd, "Intervallo · Apertura regia")
 	user32.NewProc("ShowWindow").Call(w.retry, 0)
 	user32.NewProc("ShowWindow").Call(w.browser, 0)
 	user32.NewProc("ShowWindow").Call(w.status, 0)
@@ -221,7 +221,7 @@ func (a *regiaSession) fail(reason string) {
 	if a.controller != nil {
 		a.controller.call(controllerVisible, 0)
 	}
-	setRegiaText(w.hwnd, "Intervallo Studio · Riapri regia")
+	setRegiaText(w.hwnd, "Intervallo · Riapri regia")
 	setRegiaText(w.status, fmt.Sprintf("%s\r\nPuoi riprovare o aprire %s nel browser.", reason, w.host.address))
 	for _, control := range []uintptr{w.status, w.retry, w.browser} {
 		user32.NewProc("ShowWindow").Call(control, 5)
@@ -255,7 +255,7 @@ func (a *regiaSession) ready(title string) {
 	w.endLoading()
 	user32.NewProc("KillTimer").Call(w.hwnd, regiaTimer)
 	user32.NewProc("ShowWindow").Call(w.status, 0)
-	setRegiaText(w.hwnd, "Intervallo Studio · "+title)
+	setRegiaText(w.hwnd, "Intervallo · "+title)
 	a.resize()
 	a.controller.call(controllerVisible, 1)
 	foreground, _, _ := user32.NewProc("GetForegroundWindow").Call()

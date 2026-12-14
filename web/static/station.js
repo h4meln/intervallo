@@ -1,14 +1,36 @@
-import { $, esc, boot, api, action, notice, confirmAction } from "./core.js";
+import {
+  $,
+  esc,
+  icon,
+  boot,
+  api,
+  action,
+  notice,
+  confirmAction,
+} from "./core.js";
 boot(async (data, access) => {
-  async function engine() {
-    const result = await api("studio/engine");
-    $("#engine").textContent = result.ready
-      ? "Pronto · " + result.detail
-      : result.detail;
-    $("#get-vlc").hidden = result.ready;
-    $("#engine").classList.toggle("ready", result.ready);
+  async function engine(probe = false) {
+    const status = $("#engine");
+    status.classList.remove("ready");
+    status.textContent = probe
+      ? "Apertura del video di prova con LibVLC…"
+      : "Rilevamento di VLC…";
+    status.setAttribute("aria-busy", "true");
+    try {
+      const result = await api("studio/engine" + (probe ? "?probe=1" : ""));
+      const time = new Date().toLocaleTimeString("it-IT");
+      status.textContent = result.ready
+        ? (probe ? "Video di prova letto alle " + time + " · " : "Pronto · ") +
+          result.detail
+        : result.detail;
+      $("#get-vlc").hidden = result.ready;
+      status.classList.toggle("ready", result.ready);
+    } finally {
+      status.removeAttribute("aria-busy");
+    }
   }
-  $("#verify-engine").onclick = (e) => action(e.currentTarget, engine);
+  $("#verify-engine").onclick = (e) =>
+    action(e.currentTarget, () => engine(true));
   await engine();
   const box = $("#connection");
   if (access.local) {
@@ -18,7 +40,7 @@ boot(async (data, access) => {
         if (
           !(await confirmAction(
             "Chiudere la regia?",
-            "I dispositivi collegati verranno disconnessi. Per riaprire la regia potrai avviare di nuovo Intervallo Studio.",
+            "I dispositivi collegati verranno disconnessi. Per riaprire la regia potrai avviare di nuovo Intervallo.",
             "Chiudi regia",
             "power",
           ))
@@ -26,7 +48,7 @@ boot(async (data, access) => {
           return;
         await api("shutdown", {});
         $("#main").innerHTML =
-          '<section class="panel"><h1>Regia chiusa</h1><p>Puoi chiudere questa scheda. Per una nuova proiezione, avvia Intervallo Studio sul PC di sala.</p></section>';
+          '<section class="panel"><h1>Regia chiusa</h1><p>Puoi chiudere questa scheda. Per una nuova proiezione, avvia Intervallo sul PC di sala.</p></section>';
       });
     box.innerHTML =
       '<p>Inquadra il QR da un telefono sulla stessa rete o apri l’indirizzo sul secondo PC.</p><small>PIN di associazione</small><p class="pin">' +
@@ -60,28 +82,65 @@ boot(async (data, access) => {
         }
       };
     }
-    const forget = document.createElement("button");
-    forget.className = "button subtle forget-devices";
-    forget.innerHTML =
-      '<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#unlink"></use></svg>Rimuovi associazioni';
-    forget.onclick = () =>
-      action(forget, async () => {
-        if (
-          !(await confirmAction(
-            "Rimuovere le associazioni?",
-            "I browser associati dovranno inserire nuovamente il PIN.",
-            "Rimuovi associazioni",
-            "unlink",
-          ))
-        )
-          return;
-        await api("studio/unpair-all", {});
-        notice("Associazioni rimosse.");
-      });
-    box.append(forget);
+    const devices = document.createElement("section");
+    devices.className = "paired-devices";
+    devices.innerHTML =
+      '<div class="subhead"><h3>Dispositivi associati</h3><button type="button" class="icon-btn" aria-label="Aggiorna elenco">' +
+      icon("reset") +
+      "</button></div><ul></ul>";
+    box.append(devices);
+    async function refresh() {
+      const list = await api("studio/devices");
+      const rows = devices.querySelector("ul");
+      rows.replaceChildren();
+      if (!list.length) {
+        rows.innerHTML = "<li>Nessun dispositivo associato.</li>";
+        return;
+      }
+      for (const device of list) {
+        const label = device.Name || "Dispositivo associato";
+        const code = device.ID.slice(0, 6).toUpperCase();
+        const row = document.createElement("li");
+        row.innerHTML =
+          "<div><strong>" +
+          esc(label) +
+          "</strong><small>" +
+          esc(code) +
+          " · fino al " +
+          new Date(device.Expires * 1000).toLocaleDateString("it-IT") +
+          '</small></div><button class="button subtle" type="button">' +
+          icon("unlink") +
+          "Scollega</button>";
+        const remove = row.querySelector("button");
+        remove.setAttribute("aria-label", "Scollega " + label + " " + code);
+        remove.onclick = () =>
+          action(remove, async () => {
+            if (
+              !(await confirmAction(
+                "Scollegare " + label + "?",
+                "Solo il dispositivo " +
+                  code +
+                  " dovrà inserire di nuovo il PIN.",
+                "Scollega dispositivo",
+                "unlink",
+              ))
+            )
+              return;
+            await api("studio/unpair", { ID: device.ID });
+            await refresh();
+            notice("Dispositivo scollegato.");
+          });
+        rows.append(row);
+      }
+    }
+    const refreshButton = devices.querySelector(".icon-btn");
+    refreshButton.onclick = () => action(refreshButton, refresh);
+    await refresh();
   } else {
     box.innerHTML =
-      "<p>Questo dispositivo è associato. Indirizzo e PIN sono visibili sul PC di proiezione.</p>";
+      "<p>Questo dispositivo è associato. Codice per riconoscerlo sul PC di sala: <strong>" +
+      esc(access.deviceCode || "—") +
+      "</strong>.</p>";
     $("#storage-tools").hidden = true;
   }
   const screens = await api("studio/displays");

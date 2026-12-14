@@ -3,9 +3,9 @@ package main
 import (
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"net/http"
 	"slices"
@@ -38,19 +38,26 @@ func (app *App) deviceCookieName() string {
 	return fmt.Sprintf("intervallo-device-%x", id[:8])
 }
 
-func (app *App) knownDevice(r *http.Request) bool {
+func (app *App) deviceKey(r *http.Request) string {
 	c, err := r.Cookie(app.deviceCookieName())
 	if err != nil || len(c.Value) != 64 {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(c.Value)))
+}
+func (app *App) knownDevice(r *http.Request) bool {
+	key := app.deviceKey(r)
+	if key == "" {
 		return false
 	}
-	key := fmt.Sprintf("%x", sha256.Sum256([]byte(c.Value)))
 	app.Lock()
 	defer app.Unlock()
 	return app.config.Devices[key] > time.Now().Unix()
 }
 
 func (app *App) pairDevice(w http.ResponseWriter, r *http.Request) {
-	if _, err := io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, 1024)); err != nil {
+	var input struct{ Name string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&input); err != nil || len([]rune(input.Name)) > 60 {
 		reject(w, 400, errors.New("Richiesta non valida."))
 		return
 	}
@@ -77,7 +84,14 @@ func (app *App) pairDevice(w http.ResponseWriter, r *http.Request) {
 		reject(w, 409, errors.New("Rimuovi le vecchie associazioni da Postazione."))
 		return
 	}
-	next.Devices[fmt.Sprintf("%x", sha256.Sum256([]byte(value)))] = expires.Unix()
+	key := fmt.Sprintf("%x", sha256.Sum256([]byte(value)))
+	next.Devices[key] = expires.Unix()
+	next.DeviceNames = maps.Clone(next.DeviceNames)
+	if next.DeviceNames == nil {
+		next.DeviceNames = map[string]string{}
+	}
+	maps.DeleteFunc(next.DeviceNames, func(k, _ string) bool { _, ok := next.Devices[k]; return !ok })
+	next.DeviceNames[key] = strings.TrimSpace(input.Name)
 	if err := app.save(next); err != nil {
 		reject(w, 500, errors.New("Impossibile salvare il dispositivo."))
 		return

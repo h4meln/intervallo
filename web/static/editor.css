@@ -332,38 +332,6 @@ dialog:has(.scene-deck) {
   width: 14px;
   height: 14px;
 }
-#filmstrip {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
-  margin-top: 9px;
-}
-#filmstrip button {
-  width: 100%;
-  position: relative;
-  overflow: hidden;
-  aspect-ratio: 16/9;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: #101914;
-  color: white;
-}
-#filmstrip canvas {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-#filmstrip span {
-  position: absolute;
-  bottom: 1px;
-  left: 2px;
-  background: #0b100ad9;
-  padding: 0 3px;
-  border-radius: 3px;
-  font-size: clamp(0.6rem, 1.3vw, 0.78rem);
-}
 .scene-tools {
   display: flex;
   align-items: center;

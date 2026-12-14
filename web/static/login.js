@@ -20,12 +20,15 @@ api("access")
     if (access.paired) enter();
   })
   .catch((error) => notice(error.message, true));
+$("#device-name").value = /android|iphone|mobile/i.test(navigator.userAgent)
+  ? "Telefono di sala"
+  : "Computer di sala";
 $("#login").onsubmit = (e) => {
   e.preventDefault();
   action(e.submitter, async () => {
     await api(
       "pair",
-      {},
+      { Name: $("#device-name").value.trim() },
       { headers: { "X-Pin": $("#pin").value.trim().toUpperCase() } },
     );
     sessionStorage.removeItem("intervallo-pin");

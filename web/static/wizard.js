@@ -7,6 +7,7 @@ import {
   active,
   duration,
   baseName,
+  fileName,
   stationAccess,
   readDraft,
   storeDraft,
@@ -42,6 +43,7 @@ function nextForm(handler) {
 }
 async function filmPage() {
   function paintCover() {
+    picture($(".film-source"), project.Cover);
     picture($("#cover-preview"), project.Cover || "");
     $("#reset-cover").disabled = !project.Cover;
   }
@@ -71,7 +73,9 @@ async function filmPage() {
   };
   function paint() {
     $("#find-scene").hidden = !project.Film;
-    $("#film-name").textContent = baseName(project.Film) || "Scegli un film";
+    $("#film-name").innerHTML = project.Film
+      ? fileName(baseName(project.Film))
+      : "Scegli un film";
     $("#film-detail").textContent = project.Film
       ? project.Film.startsWith("linked/")
         ? "File originale collegato da questo PC"

@@ -12,6 +12,40 @@ export const esc = (text) =>
         char
       ],
   );
+export const fileName = (name) =>
+  '<file-name title="' +
+  esc(name) +
+  '"><span>' +
+  esc(name) +
+  "</span></file-name>";
+const nameSizes = new ResizeObserver((entries) => {
+  for (const { target } of entries) {
+    const element = target.closest("file-name");
+    if (!element?.firstElementChild) continue;
+    const distance = Math.max(
+      0,
+      element.firstElementChild.offsetWidth - element.clientWidth,
+    );
+    element.style.setProperty("--travel", -distance + "px");
+    element.style.setProperty("--sweep", 4 + distance / 25 + "s");
+    element.toggleAttribute("overflowing", distance > 1);
+    if (distance > 1 && !element.closest("a,button")) element.tabIndex = 0;
+    else element.removeAttribute("tabindex");
+  }
+});
+customElements.define(
+  "file-name",
+  class extends HTMLElement {
+    connectedCallback() {
+      nameSizes.observe(this);
+      if (this.firstElementChild) nameSizes.observe(this.firstElementChild);
+    }
+    disconnectedCallback() {
+      nameSizes.unobserve(this);
+      if (this.firstElementChild) nameSizes.unobserve(this.firstElementChild);
+    }
+  },
+);
 export const icon = (name) =>
   '<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#' +
   name +
@@ -47,6 +81,7 @@ export const widgetNames = {
 };
 export const phases = {
   idle: "Pronto",
+  lead: "Prima del film",
   segment: "Intervallo",
   holding: "In attesa della ripresa",
   first: "Prima parte",
@@ -218,6 +253,7 @@ async function connect(render) {
 }
 export function modal(title, html) {
   const dialog = $("#dialog");
+  dialog.classList.remove("stop-confirmation");
   $("#dialog-title").textContent = title;
   $("#dialog-body").innerHTML = html;
   $("#dismiss").disabled = false;
@@ -328,23 +364,46 @@ export function runList(p, phase = "", index = -1, handle) {
     )
       phase = "item-" + index;
   }
+  const before = (p.LeadIn || []).map((s, i) => [
+    "lead-" + i,
+    s.Kind === "video" ? "film" : "image",
+    s.Kind === "video" ? "Video prima del film" : "Cartello prima del film",
+    baseName(s.File),
+    duration(s.Seconds),
+  ]);
+  if (phase === "lead") phase = "lead-" + index;
   return (
-    '<ol class="rundown">' +
-    steps
-      .map(
-        ([key, i, title, file, time]) =>
+    '<ol class="rundown' +
+    (handle ? " sortable" : "") +
+    '">' +
+    [...before, ...steps]
+      .map(([key, glyph, title, file, time]) => {
+        const media = key.startsWith("item-") || key.startsWith("lead-");
+        const order = handle && (media || key === "first") ? " data-order" : "";
+        const grip = handle
+          ? media
+            ? handle(file || title)
+            : '<span aria-hidden="true"></span>'
+          : "";
+        return (
           '<li class="' +
           (phase === key ? "current" : "") +
-          '"' + (handle && key.startsWith("item-") ? ' data-segment' : '') + '>' +
-          (handle && key.startsWith("item-") ? handle(file || title) : '<span class="tile-icon">' + icon(i) + '</span>') +
-          "<div><strong>" +
+          '"' +
+          order +
+          (handle && media ? " data-segment" : "") +
+          ">" +
+          grip +
+          '<span class="tile-icon">' +
+          icon(glyph) +
+          "</span><div><strong>" +
           title +
           "</strong><small>" +
-          esc(file) +
+          fileName(file) +
           '</small></div><span class="duration">' +
           time +
-          "</span></li>",
-      )
+          "</span></li>"
+        );
+      })
       .join("") +
     "</ol>"
   );
@@ -395,10 +454,16 @@ export async function confirmAction(title, text, label, symbol = "check") {
     "<p>" +
       esc(text) +
       '</p><div class="actions"><button id="no" class="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#close"></use></svg>Annulla</button><button id="yes" class="button primary">' +
-      icon(symbol) + esc(label) +
+      icon(symbol) +
+      esc(label) +
       "</button></div>",
   );
   return new Promise((resolve) => {
+    if (symbol === "stop") {
+      d.classList.add("stop-confirmation");
+      $("#no").innerHTML = icon("back") + "Torna al telecomando";
+      $("#no").focus();
+    }
     let yes = false;
     $("#no").onclick = () => d.close();
     $("#yes").onclick = () => {

@@ -23,11 +23,11 @@ func updateRoomShortcut(index int) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Join(base, "Microsoft", "Windows", "Start Menu", "Programs", "Intervallo Studio")
+	dir := filepath.Join(base, "Microsoft", "Windows", "Start Menu", "Programs", "Intervallo")
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	name := filepath.Join(dir, "Intervallo Studio.lnk")
+	name := filepath.Join(dir, "Intervallo.lnk")
 	class, iid, persistIID := shortcutGUID(0x21401), shortcutGUID(0x214f9), shortcutGUID(0x10b)
 	var link, persist *shellObject
 	hr, _, _ := ole32.NewProc("CoCreateInstance").Call(uintptr(unsafe.Pointer(&class)), 0, 1, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&link)))
@@ -57,6 +57,10 @@ func updateRoomShortcut(index int) error {
 	if err = os.Rename(tmp.Name(), name); err != nil {
 		return err
 	}
+	// Retire the shortcut created by releases up to 0.8 after installing its replacement.
+	oldDir := filepath.Join(filepath.Dir(dir), "Intervallo Studio")
+	_ = os.Remove(filepath.Join(oldDir, "Intervallo Studio.lnk"))
+	_ = os.Remove(oldDir) // Only succeeds when empty.
 	shell32.NewProc("SHChangeNotify").Call(0x2000, 5, uintptr(unsafe.Pointer(wide(name))), 0)
 	return nil
 }

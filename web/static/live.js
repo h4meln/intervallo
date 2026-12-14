@@ -10,9 +10,11 @@ import {
   confirmAction,
   notice,
   baseName,
+  fileName,
   icon,
 } from "./core.js";
 
+import { picture } from "./branding.js";
 let latest,
   busy = false,
   previous = "",
@@ -22,6 +24,7 @@ const standard = {
     ["start", "Avvia dall’inizio"],
     ["test", "Prova lo stacco"],
   ],
+  lead: [["next", "Passa al successivo"]],
   first: [["break", "Anticipa intervallo"]],
   opening: [["closing", "Passa alla ripresa"]],
   loop: [
@@ -70,9 +73,11 @@ function controlButton(host, command, label, style, p, s) {
     if (
       command === "stop" &&
       !(await confirmAction(
-        "Fermare la proiezione?",
-        "Lo schermo di proiezione si chiuderà.",
-        "Ferma proiezione",
+        s.Rehearsal ? "Terminare la prova?" : "Terminare la proiezione?",
+        "«" +
+          p.Name +
+          "» si fermerà e lo schermo della sala tornerà al desktop. Al prossimo avvio il film ripartirà dall’inizio.",
+        s.Rehearsal ? "Termina prova" : "Termina proiezione",
         "stop",
       ))
     )
@@ -104,7 +109,8 @@ function paint(data) {
     key = s.Phase;
   const has = Boolean(p.Film),
     film = ["first", "second"].includes(key);
-  const item = p.Sequence?.[s.SegmentIndex];
+  const item = (key === "lead" ? p.LeadIn : p.Sequence)?.[s.SegmentIndex];
+  picture($(".stage"), p.Cover);
   const manual = key === "holding" || (key === "closing" && !p.ResumeSeconds);
   $("#show-name").textContent = has
     ? p.Name
@@ -125,6 +131,7 @@ function paint(data) {
         : phases[key];
   const labels = {
     idle: "Punto di stacco",
+    lead: "Tempo prima del prossimo passaggio",
     first: "All’intervallo",
     second: "Posizione nel film",
     opening: "Fine del cartello tra",
@@ -146,7 +153,8 @@ function paint(data) {
         : labels[key];
   const left = key === "first" ? Math.max(0, p.Cut - s.Position) : s.Remaining;
   const timed =
-    ["first", "segment", "loop", "opening", "closing"].includes(key) && !manual;
+    ["lead", "first", "segment", "loop", "opening", "closing"].includes(key) &&
+    !manual;
   $("#counter").textContent = has
     ? duration(key === "idle" ? p.Cut : timed && !s.Paused ? left : s.Position)
     : "—";
@@ -155,6 +163,7 @@ function paint(data) {
     opening: p.OpeningSeconds,
     loop: p.LoopSeconds,
     closing: p.ResumeSeconds,
+    lead: item?.Seconds,
     segment: item?.Seconds,
   }[key];
   const bar = $("#progress-time");
@@ -169,11 +178,12 @@ function paint(data) {
     opening: "Il cartello di apertura è in proiezione.",
     loop: "Puoi regolare il tempo o passare alla ripresa.",
     closing: "Il film ripartirà allo scadere.",
+    lead: baseName(item?.File),
     segment: baseName(item?.File),
     second: "La seconda parte del film è in proiezione.",
     done: "Il film è arrivato alla fine.",
   };
-  $("#cue").textContent = !has
+  const cueText = !has
     ? "Apri la preparazione e scegli il film."
     : s.Error ||
       (s.Paused
@@ -183,6 +193,12 @@ function paint(data) {
         : manual
           ? "Premi Riprendi film quando la sala è pronta."
           : cue[key] || "");
+  const caption = $("#cue");
+  if (caption.textContent !== cueText) {
+    if ((key === "lead" || key === "segment") && !s.Error)
+      caption.innerHTML = fileName(cueText);
+    else caption.textContent = cueText;
+  }
   const sig = JSON.stringify([
     key,
     s.SegmentIndex,
@@ -220,7 +236,9 @@ function paint(data) {
           ? p.AutoResume
             ? "Riprendi film ora"
             : "Passa all’attesa"
-          : label,
+          : key === "lead" && s.SegmentIndex === p.LeadIn.length - 1
+            ? "Avvia il film ora"
+            : label,
         i === 0 ? "primary" : "subtle",
         p,
         s,

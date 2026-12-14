@@ -7,8 +7,8 @@ parser.add_argument("--hold",type=int,default=5,help="Seconds to leave the manua
 args=parser.parse_args()
 root=Path(__file__).resolve().parents[1]
 profile=Path(tempfile.mkdtemp(prefix="intervallo-playback-"))
-tested=profile/"Intervallo-Studio.exe"
-shutil.copy2(root/os.environ.get("INTERVALLO_TEST_BINARY","Intervallo-Studio.exe"),tested)
+tested=profile/"Intervallo.exe"
+shutil.copy2(root/os.environ.get("INTERVALLO_TEST_BINARY","Intervallo.exe"),tested)
 env=os.environ|{"APPDATA":str(profile),"INTERVALLO_NO_BROWSER":"1"}
 client=urllib.request.build_opener(urllib.request.ProxyHandler({}))
 def launch():
@@ -36,7 +36,7 @@ def check_projection_window(pid, restore=False):
     user.GetWindowThreadProcessId.argtypes=[W.HWND,ctypes.POINTER(W.DWORD)]
     user.ShowWindowAsync.argtypes=[W.HWND,ctypes.c_int]
     user.IsIconic.argtypes=[W.HWND]
-    for title in ("Intervallo Studio · Prova dello stacco","Intervallo — Proiezione"):
+    for title in ("Intervallo · Prova dello stacco","Intervallo — Proiezione"):
         hwnd=0
         while True:
             hwnd=user.FindWindowExW(0,hwnd,None,title)
@@ -53,10 +53,38 @@ def check_projection_window(pid, restore=False):
             assert user.GetWindowRect(hwnd,ctypes.byref(rect))
             center=W.POINT((rect.left+rect.right)//2,(rect.top+rect.bottom)//2)
             if not restore:
+                user.GetClassNameW.argtypes=[W.HWND,W.LPWSTR,ctypes.c_int]
+                def window_at(point):
+                    return user.GetAncestor(user.WindowFromPoint(point),2)
                 for _ in range(50):
-                    if user.GetAncestor(user.WindowFromPoint(center),2)==hwnd: return
+                    top=window_at(center)
+                    if top==hwnd:return
+                    klass=ctypes.create_unicode_buffer(120)
+                    user.GetClassNameW(top,klass,len(klass))
+                    # Shell prompts can own a transparent, full-screen input surface. Inspect
+                    # the application directly beneath the prompt without dismissing it.
+                    if klass.value=="Shell_SystemDialog":
+                        user.GetWindow.argtypes=[W.HWND,W.UINT]
+                        user.GetWindow.restype=W.HWND
+                        user.IsWindowVisible.argtypes=[W.HWND]
+                        dwm=ctypes.WinDLL("dwmapi")
+                        dwm.DwmGetWindowAttribute.argtypes=[W.HWND,W.DWORD,ctypes.c_void_p,W.DWORD]
+                        candidate=user.GetWindow(top,2)
+                        while candidate:
+                            bounds=W.RECT()
+                            cloaked=W.DWORD()
+                            dwm.DwmGetWindowAttribute(candidate,14,ctypes.byref(cloaked),ctypes.sizeof(cloaked))
+                            user.GetWindowRect(candidate,ctypes.byref(bounds))
+                            if (not cloaked.value and user.IsWindowVisible(candidate) and not user.IsIconic(candidate)
+                                and bounds.left<=center.x<bounds.right and bounds.top<=center.y<bounds.bottom):
+                                if candidate==hwnd:
+                                    print("Proiezione davanti alle applicazioni, sotto il dialogo di sistema.",flush=True)
+                                    return
+                                user.GetClassNameW(candidate,klass,len(klass))
+                                if klass.value!="Shell_SystemDialog":break
+                            candidate=user.GetWindow(candidate,2)
                     time.sleep(.04)
-                raise AssertionError("La proiezione non è davanti alle altre finestre")
+                raise AssertionError("La proiezione è coperta da "+klass.value)
             user.ShowWindowAsync(hwnd,6)
             for _ in range(50):
                 if user.IsIconic(hwnd):break
@@ -78,8 +106,12 @@ try:
     assert api("status")["state"]["Phase"]=="closing"
     control("resume");wait("second",position=9);wait("done")
     saved=api("status");p=saved["project"];p["ResumeSeconds"]=2
+    p["LeadIn"]=[{"Kind":"image","File":p["Opening"],"Seconds":2},{"Kind":"image","File":p["Closing"],"Seconds":2}]
     api("studio/save",{"Project":p,"Base":saved["revision"]})
-    control("start");wait("first",position=1);check_projection_window(child.pid);control("break")
+    control("start");assert wait("lead")["SegmentIndex"]==0
+    check_projection_window(child.pid)
+    control("next");assert wait("lead")["SegmentIndex"]==1
+    wait("first",position=1);check_projection_window(child.pid);control("break")
     early=wait("opening")["Position"]
     assert 0<early<7
     wait("loop");wait("closing");wait("second",position=early+1);wait("done",28)
@@ -89,7 +121,7 @@ finally:
 child,url=launch()
 try:
     status=api("status")
-    assert status["project"]["ResumeSeconds"]==2
+    assert len(status["project"]["LeadIn"])==2 and status["project"]["ResumeSeconds"]==2
     assert status["state"]["Phase"]=="idle"
     print("Archivio e impostazioni verificati dopo riavvio.")
     project=status["project"]

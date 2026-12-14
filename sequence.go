@@ -8,9 +8,10 @@ import (
 )
 
 type Segment struct {
-	Kind, File string
-	Seconds    int
-	Design     *CardDesign
+	Kind, File     string
+	Seconds        int
+	NaturalSeconds int `json:",omitempty"`
+	Design         *CardDesign
 }
 
 func (p Project) cutMS() int { return p.Cut*1000 + p.CutMillis }
@@ -30,11 +31,15 @@ func (catalog mediaCatalog) validateSequence(p Project) error {
 	if err := catalog.checkAsset(p.Film, "video"); err != nil {
 		return fmt.Errorf("Film: %w", err)
 	}
-	for i, item := range p.Sequence {
+	return catalog.validateItems(p.Sequence, !p.AutoResume)
+}
+
+func (catalog mediaCatalog) validateItems(items []Segment, manual bool) error {
+	for i, item := range items {
 		if item.Kind != "image" && item.Kind != "video" {
 			return errors.New("Tipo di elemento non valido.")
 		}
-		manualEnd := i == len(p.Sequence)-1 && !p.AutoResume
+		manualEnd := i == len(items)-1 && manual
 		if item.Seconds < 0 || item.Seconds > 86400 || (item.Seconds == 0 && !manualEnd) {
 			return fmt.Errorf("Controlla la durata dell’elemento %d.", i+1)
 		}
@@ -63,7 +68,18 @@ func (app *App) showSegment(i int) error {
 		app.deadline = time.Time{}
 		return nil
 	}
-	item := p.Sequence[i]
+	return app.playItem("segment", i, p.Sequence[i], app.resumeMS/1000)
+}
+
+func (app *App) leadIn(i int) error {
+	p := app.config.Project
+	if i >= len(p.LeadIn) {
+		return app.enter("first", p.Film, 0, 0)
+	}
+	return app.playItem("lead", i, p.LeadIn[i], 0)
+}
+
+func (app *App) playItem(phase string, i int, item Segment, position int) error {
 	file, err := app.resolve(item.File)
 	if err != nil {
 		return err
@@ -71,7 +87,7 @@ func (app *App) showSegment(i int) error {
 	if err = app.vlc.play(file, 0, item.Kind == "video"); err != nil {
 		return err
 	}
-	app.state = State{Phase: "segment", SegmentIndex: i, Position: app.resumeMS / 1000, Rehearsal: app.state.Rehearsal, Remaining: item.Seconds}
+	app.state = State{Phase: phase, SegmentIndex: i, Position: position, Rehearsal: app.state.Rehearsal, Remaining: item.Seconds}
 	if item.Seconds == 0 {
 		app.state.Phase = "holding"
 		app.deadline = time.Time{}

@@ -2,7 +2,7 @@
 import ctypes, json, os, subprocess, tempfile, time, urllib.request
 from pathlib import Path
 from ctypes import wintypes as W
-exe = Path(__file__).resolve().parents[1] / os.environ.get("INTERVALLO_TEST_BINARY","Intervallo-Studio.exe")
+exe = Path(__file__).resolve().parents[1] / os.environ.get("INTERVALLO_TEST_BINARY","Intervallo.exe")
 env = os.environ | {"APPDATA":tempfile.mkdtemp(prefix="intervallo-launcher-"),"INTERVALLO_NO_AUTOLAUNCH":"1"}
 env.pop("INTERVALLO_NO_BROWSER",None)
 user=ctypes.WinDLL("user32",use_last_error=True)
@@ -38,7 +38,7 @@ child=subprocess.Popen([str(exe)],env=env,stdout=subprocess.PIPE,stderr=subproce
 try:
     lines=[child.stdout.readline() for _ in range(5)]
     url=lines[1].split()[-1]
-    handle=wait_for(lambda:own_window("Intervallo Studio · PC di proiezione"))
+    handle=wait_for(lambda:own_window("Intervallo · PC di proiezione"))
     assert not user.IsWindowVisible(handle)
     assert status()=="idle"
     subprocess.run([str(exe)],env=env,timeout=8,check=True)
@@ -51,10 +51,10 @@ try:
     assert status()=="idle"
     for answer in (7,6):
         assert user.PostMessageW(handle,0x111,104,0)
-        confirm=wait_for(lambda:own_window("Esci da Intervallo Studio"))
+        confirm=wait_for(lambda:own_window("Esci da Intervallo"))
         assert user.PostMessageW(confirm,0x111,answer,0)
         if answer==7:
-            wait_for(lambda:not own_window("Esci da Intervallo Studio"))
+            wait_for(lambda:not own_window("Esci da Intervallo"))
             assert status()=="idle"
     assert child.wait(10)==0
     print("Avvio nascosto, seconda apertura, X del pannello, annullamento e uscita esplicita verificati.")

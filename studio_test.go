@@ -14,7 +14,7 @@ import (
 func testApp(t *testing.T) *App {
 	t.Helper()
 	dir := t.TempDir()
-	app := &App{quit: make(chan struct{}), configPath: filepath.Join(dir, "progetto.json"), importDir: filepath.Join(dir, "Importati"), pin: "1234ABCD", previewToken: token(32), importSlot: make(chan struct{}, 1)}
+	app := &App{quit: make(chan struct{}), configPath: filepath.Join(dir, "progetto.json"), importDir: filepath.Join(dir, "Importati"), pin: "1234ABCD", importSlot: make(chan struct{}, 1)}
 	app.config.Appearance = defaultAppearance()
 	app.state.Phase = "idle"
 	if err := app.installMedia(); err != nil {
@@ -94,7 +94,7 @@ func TestDashboardValidationAndPersistence(t *testing.T) {
 	a.Widgets[1].Title = "La scaletta"
 	data, _ := json.Marshal(a)
 	r := call(t, app, "POST", "/api/studio/appearance", string(data), true, app.pin)
-	if r.Code != 200 || app.config.Appearance.Widgets[1].Title != "La scaletta" {
+	if r.Code != 200 || !slices.Equal(app.config.Appearance.Widgets, defaultAppearance().Widgets) {
 		t.Fatal(r.Body.String())
 	}
 	page := call(t, app, "GET", "/accesso", "", true, "")
@@ -133,7 +133,7 @@ func TestRemoteAccessAndPreview(t *testing.T) {
 	if r := call(t, app, "GET", path, "", true, ""); r.Code != 401 {
 		t.Fatal("unpaired preview")
 	}
-	r := call(t, app, "GET", "/api/status", "", true, app.pin)
+	r := call(t, app, "POST", "/api/pair", "{}", true, app.pin)
 	cookie := r.Result().Cookies()[0]
 	req := httptest.NewRequest("GET", "http://192.168.10.8:18765"+path, nil)
 	req.RemoteAddr = "192.168.10.20:5000"
