@@ -345,6 +345,7 @@
 .remote-page-actions {
   display: flex;
   flex-wrap: wrap;
+  margin-inline-start: auto;
   gap: 8px;
   align-items: center;
   justify-content: flex-end;
@@ -362,6 +363,21 @@
   .remote-page-actions .button {
     padding-inline: 10px;
     min-height: 40px;
+  }
+}
+@media (max-width: 380px) {
+  .remote-page-actions:has(#retry-action button) {
+    display: grid;
+    grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
+    width: 100%;
+    gap: 6px;
+  }
+  .remote-page-actions:has(#retry-action button) .button {
+    width: 100%;
+    height: 44px;
+    gap: 5px;
+    padding: 5px;
+    font-size: 13px;
   }
 }
 #commands.launch-controls {
