@@ -18,6 +18,7 @@ type regiaWindow struct {
 	class                              *uint16
 	registered, comReady               bool
 	hwnd, font, status, retry, browser uintptr
+	loading                            regiaLoading
 	target                             string
 	attempt                            *regiaSession
 }
@@ -74,6 +75,9 @@ func (w *regiaWindow) open(path string) {
 	w.status = w.host.control(hwnd, "STATIC", "", 24, 24, 470, 86, 0, w.font)
 	w.retry = w.host.control(hwnd, "BUTTON", "Riprova", 24, 116, 100, 34, regiaRetry, w.font)
 	w.browser = w.host.control(hwnd, "BUTTON", "Apri nel browser", 136, 116, 158, 34, regiaBrowser, w.font)
+	for _, control := range []uintptr{w.status, w.retry, w.browser} {
+		user32.NewProc("ShowWindow").Call(control, 0)
+	}
 	user32.NewProc("ShowWindow").Call(hwnd, 5)
 	user32.NewProc("SetForegroundWindow").Call(hwnd)
 	w.start()
@@ -94,10 +98,10 @@ func (w *regiaWindow) start() {
 	a := &regiaSession{window: w}
 	w.attempt = a
 	setRegiaText(w.hwnd, "Intervallo Studio · Apertura regia")
-	setRegiaText(w.status, "Apertura della regia in corso…")
 	user32.NewProc("ShowWindow").Call(w.retry, 0)
 	user32.NewProc("ShowWindow").Call(w.browser, 0)
-	user32.NewProc("ShowWindow").Call(w.status, 5)
+	user32.NewProc("ShowWindow").Call(w.status, 0)
+	w.beginLoading()
 	w.armTimer()
 	profile := filepath.Join(filepath.Dir(w.host.app.configPath), "RegiaWeb")
 	if err := os.MkdirAll(profile, 0700); err != nil {
@@ -117,6 +121,7 @@ func (w *regiaWindow) armTimer() {
 	user32.NewProc("SetTimer").Call(w.hwnd, regiaTimer, 20000, 0)
 }
 func (w *regiaWindow) stopSession() {
+	w.endLoading()
 	user32.NewProc("KillTimer").Call(w.hwnd, regiaTimer)
 	a := w.attempt
 	w.attempt = nil // Pending callbacks from a closed window must be ignored.
@@ -137,7 +142,19 @@ func (w *regiaWindow) stopSession() {
 func (w *regiaWindow) proc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 	a := w.attempt
 	switch msg {
+	case 0xf: // WM_PAINT
+		if w.loading.visible {
+			w.paintLoading()
+			return 0
+		}
+	case 0x14: // WM_ERASEBKGND
+		if w.loading.visible {
+			return 1
+		}
 	case 5: // WM_SIZE
+		if w.loading.visible {
+			user32.NewProc("InvalidateRect").Call(hwnd, 0, 0)
+		}
 		if a != nil {
 			a.resize()
 		}
@@ -146,6 +163,10 @@ func (w *regiaWindow) proc(hwnd uintptr, msg uint32, wp, lp uintptr) uintptr {
 			a.controller.call(controllerMoveFocus, 0)
 		}
 	case 0x113: // WM_TIMER
+		if wp == loadingTimer {
+			w.loadingTick()
+			return 0
+		}
 		if wp == regiaTimer && a != nil {
 			a.fail("La regia non ha completato il caricamento.")
 		}
@@ -195,6 +216,7 @@ func (a *regiaSession) fail(reason string) {
 	}
 	a.failed = true
 	w := a.window
+	w.endLoading()
 	user32.NewProc("KillTimer").Call(w.hwnd, regiaTimer)
 	if a.controller != nil {
 		a.controller.call(controllerVisible, 0)
@@ -230,6 +252,7 @@ func (a *regiaSession) localPath(raw string) string {
 
 func (a *regiaSession) ready(title string) {
 	w := a.window
+	w.endLoading()
 	user32.NewProc("KillTimer").Call(w.hwnd, regiaTimer)
 	user32.NewProc("ShowWindow").Call(w.status, 0)
 	setRegiaText(w.hwnd, "Intervallo Studio · "+title)

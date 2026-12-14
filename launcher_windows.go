@@ -220,7 +220,7 @@ func (host *hostWindow) run(class string) error {
 			user32.NewProc("PostMessageW").Call(hwnd, 0x8007, 0, 0)
 		}
 	}(host.window)
-	host.console = regiaWindow{host: host, class: wide(class + "-Regia"), font: body, comReady: int32(hr) >= 0}
+	host.console = regiaWindow{host: host, class: wide(class + "-Regia"), font: body, loading: regiaLoading{titleFont: title}, comReady: int32(hr) >= 0}
 	defer host.console.unregister()
 	host.command(cmdOpen)
 	var msg [64]byte
