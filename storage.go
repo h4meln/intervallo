@@ -27,6 +27,12 @@ func (catalog mediaCatalog) resolve(key string) (string, error) {
 		}
 		return current, nil
 	}
+	var seconds int
+	if strings.HasPrefix(key, "studio/Conto alla rovescia ") {
+		if _, err := fmt.Sscanf(key, "studio/Conto alla rovescia %d s.mp4", &seconds); err == nil && seconds >= 1 && seconds <= 60 && key == countdownName(seconds) {
+			return countdownFile(filepath.Join(catalog.base, "Studio-v1"), seconds)
+		}
+	}
 	if file, ok := defaultFiles[key]; ok {
 		return filepath.Join(catalog.base, "Studio-v1", file), nil
 	}

@@ -260,33 +260,98 @@ export function pickFile(kind, title) {
   );
 }
 
+export const cardPresets = [
+  {
+    Style: "biglietto",
+    Title: "Benvenuti in sala",
+    Font: "serif",
+    Position: "center",
+    Scale: "standard",
+  },
+  {
+    Style: "raggiera",
+    Title: "Intervallo",
+    Font: "sans",
+    Position: "left",
+    Scale: "grande",
+  },
+  {
+    Style: "pellicola",
+    Title: "Tra poco si riparte",
+    Font: "mono",
+    Position: "center",
+    Scale: "standard",
+  },
+];
 const palettes = {
+  biglietto: ["#ead8b4", "#f6e8cd"],
+  raggiera: ["#512239", "#9b5335"],
+  pellicola: ["#172b32", "#254247"],
   sipario: ["#56271e", "#b86949"],
   notte: ["#102522", "#38665c"],
   inchiostro: ["#202139", "#53577d"],
 };
-function drawCard(canvas, design) {
+export function drawCard(canvas, design) {
   const ctx = canvas.getContext("2d"),
     [dark, light] = palettes[design.Style] || palettes.notte,
-    w = canvas.width,
-    h = canvas.height;
+    w = 1280,
+    h = 720;
+  ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
   const g = ctx.createLinearGradient(0, h, w, 0);
   g.addColorStop(0, dark);
   g.addColorStop(1, light);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
   ctx.save();
-  ctx.globalAlpha = 0.13;
-  ctx.strokeStyle = "#fff0cc";
-  ctx.lineWidth = 2;
-  for (let r = 120; r < 1400; r += 29) {
-    ctx.beginPath();
-    ctx.arc(w * 1.14, -h * 0.35, r, 0, Math.PI * 2);
-    ctx.stroke();
+  if (design.Style === "biglietto") {
+    ctx.strokeStyle = "#765a39";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(32, 32, w - 64, h - 64);
+    ctx.strokeRect(42, 42, w - 84, h - 84);
+    ctx.setLineDash([6, 10]);
+    for (const x of [70, w - 70]) {
+      ctx.beginPath();
+      ctx.moveTo(x, 50);
+      ctx.lineTo(x, h - 50);
+      ctx.stroke();
+    }
+  } else if (design.Style === "raggiera") {
+    ctx.fillStyle = "#ffcc94";
+    ctx.globalAlpha = 0.13;
+    for (let i = 0; i < 32; i++) {
+      const a = (i * Math.PI) / 16;
+      ctx.beginPath();
+      ctx.moveTo(w, h);
+      ctx.arc(w, h, w * 1.5, a, a + 0.075);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (design.Style === "pellicola") {
+    ctx.fillStyle = "#0d181b";
+    ctx.fillRect(0, 0, w, 64);
+    ctx.fillRect(0, h - 64, w, 64);
+    ctx.fillStyle = "#d8cbb1";
+    for (let x = 14; x < w; x += 62) {
+      ctx.fillRect(x, 18, 33, 23);
+      ctx.fillRect(x, h - 41, 33, 23);
+    }
+  } else {
+    ctx.globalAlpha = 0.13;
+    ctx.strokeStyle = "#fff0cc";
+    ctx.lineWidth = 2;
+    for (let r = 120; r < 1400; r += 29) {
+      ctx.beginPath();
+      ctx.arc(w * 1.14, -h * 0.35, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
   ctx.restore();
-  ctx.fillStyle = "#eec99c";
-  ctx.fillRect(72, 235, 95, 4);
+  const center = design.Position === "center",
+    x = center ? w / 2 : 100,
+    y = design.Position === "lower" ? h * 0.72 : h * 0.5;
+  ctx.textAlign = center ? "center" : "left";
+  ctx.fillStyle = design.Style === "biglietto" ? "#89523a" : "#eec99c";
+  ctx.fillRect(center ? x - 44 : x, y - 110, 88, 4);
   function fit(text, initial, family, x, y, maxWidth) {
     let size = initial;
     ctx.font = size + "px " + family;
@@ -295,9 +360,22 @@ function drawCard(canvas, design) {
     }
     ctx.fillText(text, x, y, maxWidth);
   }
-  ctx.fillStyle = "#fffaee";
-  fit(design.Title, 82, "Georgia", 70, 363, w - 140);
-  fit(design.Subtitle, 31, '"Segoe UI", sans-serif', 74, 438, w - 148);
+  ctx.fillStyle = design.Style === "biglietto" ? "#392c25" : "#fffaee";
+  const family =
+    {
+      serif: "Georgia, serif",
+      sans: "Arial, sans-serif",
+      mono: "Consolas, monospace",
+    }[design.Font] || "Georgia, serif";
+  fit(
+    design.Title,
+    design.Scale === "grande" ? 102 : design.Scale === "piccolo" ? 65 : 82,
+    family,
+    x,
+    y,
+    w - 200,
+  );
+  fit(design.Subtitle, 31, '"Segoe UI", sans-serif', x, y + 65, w - 200);
 }
 export function designCard(role, existing, room) {
   const opening = role === "Opening";
@@ -305,17 +383,23 @@ export function designCard(role, existing, room) {
     Title: opening ? "Intervallo" : "Si torna in sala",
     Subtitle: room,
     Style: "notte",
+    Font: "serif",
+    Position: "left",
+    Scale: "standard",
     ...existing,
   };
   const dialog = modal(
     "Personalizza il cartello",
-    '<canvas id="canvas" class="card-preview" width="1280" height="720"></canvas><form id="design-form" class="stack"><label>Titolo del cartello<input id="card-title" maxlength="64" required></label><label>Seconda riga<input id="card-sub" maxlength="100"></label><label>Stile<select id="card-style"><option value="notte">Velluto verde</option><option value="sipario">Sipario</option><option value="inchiostro">Inchiostro</option></select></label><p id="design-error" role="status"></p><button class="button primary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#check"></use></svg>Usa questo cartello</button></form>',
+    '<canvas id="canvas" class="card-preview" width="1280" height="720"></canvas><form id="design-form" class="stack"><label>Titolo del cartello<input id="card-title" maxlength="64" required></label><label>Seconda riga<input id="card-sub" maxlength="100"></label><label>Stile<select id="card-style"><option value="notte">Velluto verde</option><option value="sipario">Sipario</option><option value="inchiostro">Inchiostro</option><option value="biglietto">Biglietto avorio</option><option value="raggiera">Raggiera ambrata</option><option value="pellicola">Pellicola</option></select></label><div class="card-type-controls"><label>Carattere<select id="card-font"><option value="serif">Classico · Georgia</option><option value="sans">Moderno · Arial</option><option value="mono">Macchina da scrivere · Consolas</option></select></label><label>Posizione<select id="card-position"><option value="left">A sinistra</option><option value="center">Centrato</option><option value="lower">In basso a sinistra</option></select></label><label>Dimensione titolo<select id="card-scale"><option value="piccolo">Piccola</option><option value="standard">Media</option><option value="grande">Grande</option></select></label></div><p id="design-error" role="status"></p><button class="button primary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#check"></use></svg>Usa questo cartello</button></form>',
   );
   let result = null;
   for (const [selector, key] of [
     ["#card-title", "Title"],
     ["#card-sub", "Subtitle"],
     ["#card-style", "Style"],
+    ["#card-font", "Font"],
+    ["#card-position", "Position"],
+    ["#card-scale", "Scale"],
   ]) {
     const el = $(selector);
     el.value = d[key];

@@ -13,6 +13,10 @@ Sul PC di proiezione si apre una finestra di Intervallo con un proprio profilo W
 
 ## Preparare uno spettacolo
 
+In **Le proiezioni**, un archivio vuoto apre il primo passaggio. Con **Salva bozza** crei una scheda condivisa anche prima di scegliere il film. Qualunque operatore associato può riprendere la preparazione dal passaggio salvato. Il controllo finale rende la proiezione disponibile al telecomando.
+
+Nel repertorio trovi i cartelli pronti, tre modelli modificabili, una clip della sala e un conto alla rovescia da 1 a 60 secondi. Il conto alla rovescia è già incluso e il PC di sala prepara il taglio scelto anche offline. Come gli altri video segue la durata e la modalità di ripresa impostate nella scaletta.
+
 Sul PC di proiezione **Collega da questo PC** apre la finestra di Windows e conserva un riferimento al file originale. Dal secondo PC puoi caricare un file locale o sceglierlo dalle cartelle autorizzate del server. Per un film di grandi dimensioni già presente sull’host o su un NAS, il collegamento alla cartella evita la copia. In **Trova la scena nel film**, passa sulla barra per vedere il fotogramma, fai clic per selezionarlo oppure premi **Metà esatta**. Con **Zoom 10 s** puoi affinare il punto a passi di un decimo di secondo. Fai clic sul tempo per inserire una posizione precisa o su **Prova gli ultimi 3 s** per ascoltare e vedere il passaggio. Conferma con **Usa questo punto**. I fotogrammi sono disponibili per i formati leggibili dal browser. Puoi sempre inserire il tempo con i campi ore, minuti e secondi.
 
 In **Prima del film** puoi aggiungere cartelli di benvenuto o clip. La prima parte inizia automaticamente dopo l’ultimo contenuto. **Prova lo stacco** comincia cinque secondi prima dell’intervallo. Puoi disegnare una variante con titolo e colori o scegliere immagini tue. Usa **Aggiungi contenuto** per inserire cartelli e video. Puoi sostituire ciascun elemento con il + sull’anteprima, rimuoverlo o spostarlo dalla maniglia con mouse, tocco o frecce della tastiera. La selezione del video compila la durata. Per l’ultimo contenuto della pausa scegli la ripresa automatica per impostare minuti e secondi, oppure quella manuale per mantenerlo in sala fino al comando **Riprendi film**. La verifica finale controlla file, leggibilità del film, posizione dello stacco e uscita video.
@@ -23,7 +27,7 @@ In **Telecomando → Controlli avanzati** puoi mettere in pausa il film, continu
 
 **Personalizza** gestisce nome sala, immagine, tema, colore e densità. La panoramica mostra collegamento remoto e proiezione selezionata sopra la sequenza a tutta larghezza. La guida rapida è disponibile nell’app anche offline.
 
-In **Film e stacco** puoi scegliere una copertina per ogni proiezione. In archivio **Elimina** rimuove la proiezione dopo conferma. In panoramica puoi riordinare i contenuti dell’intervallo a proiezione ferma. Il QR apre il telecomando e il browser conserva l’associazione per un anno. Per revocarla su un solo browser usa **Postazione → Dispositivi associati → Scollega** sul PC di sala. Nome e codice identificano ogni dispositivo.
+In **Film e stacco** puoi scegliere una copertina per ogni proiezione. In archivio **Elimina** rimuove la proiezione dopo conferma. In panoramica puoi riordinare i contenuti dell’intervallo a proiezione ferma. Il QR apre il telecomando e la sala ricorda il dispositivo fino alla revoca. Il browser rinnova il cookie a ogni apertura della regia. Se i dati del sito vengono cancellati o il cookie scade dopo un anno di inattività, occorre inserire nuovamente il PIN. Per revocarla su un solo browser usa **Postazione → Dispositivi associati → Scollega** sul PC di sala. Nome e codice identificano ogni dispositivo.
 
 ## Dati e collegamento
 

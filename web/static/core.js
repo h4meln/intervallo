@@ -219,6 +219,8 @@ async function connect(render) {
     notice("");
     appearance(data.appearance);
     stationAccess = access;
+    if (!access.local && access.paired)
+      setInterval(() => api("access").catch(() => {}), 24 * 60 * 60 * 1000);
     try {
       localStorage.setItem(
         "studio-appearance",

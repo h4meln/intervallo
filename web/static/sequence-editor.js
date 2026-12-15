@@ -10,8 +10,8 @@ import {
   duration,
   notice,
 } from "./core.js";
-import { pickFile, designCard } from "./media.js";
-import { timeFields } from "./controls.js";
+import { pickFile, designCard, drawCard, cardPresets } from "./media.js";
+import { timeFields, stepper } from "./controls.js";
 
 import { editSequence, moveSegment } from "./plan.js";
 import { grip, reorderList } from "./reorder.js";
@@ -108,13 +108,63 @@ const visibleClips = new IntersectionObserver((entries) => {
     }
   loadClipFrames();
 });
+async function chooseCountdown(initial = 10) {
+  const d = modal(
+    "Crea il conto alla rovescia",
+    `<div class="leader-preview"><video muted playsinline preload="none" poster="/static/leader.webp"></video></div><form id="leader-form"><div class="leader-duration"><div><h3>Da quale numero parti?</h3><p>Un secondo per numero, fino a 1. Il video segue la modalità di ripresa della scaletta.</p></div><div id="leader-length"></div></div><p role="status" id="leader-status"></p><div class="form-footer"><button class="button" type="button" id="leader-play">${icon("play")}Anteprima</button><button class="button primary">${icon("check")}Usa conto alla rovescia</button></div></form>`,
+  );
+  let seconds = initial,
+    result = null;
+  const video = d.querySelector("video"),
+    status = $("#leader-status");
+  $("#leader-length").append(
+    stepper(
+      "Durata del conto alla rovescia",
+      seconds,
+      1,
+      60,
+      "Secondi",
+      (n) => {
+        seconds = n;
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+        status.textContent = "";
+      },
+    ),
+  );
+  function file() {
+    return "studio/Conto alla rovescia " + seconds + " s.mp4";
+  }
+  $("#leader-play").onclick = async () => {
+    video.src = "/api/studio/clip?path=" + encodeURIComponent(file());
+    try {
+      await video.play();
+      status.textContent = "";
+    } catch {
+      status.textContent = "Anteprima video non disponibile in questo browser.";
+    }
+  };
+  $("#leader-form").onsubmit = (e) => {
+    e.preventDefault();
+    result = file();
+    d.close();
+  };
+  await new Promise((resolve) =>
+    d.addEventListener("close", resolve, { once: true }),
+  );
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+  return result;
+}
 async function content(current, room, last) {
   const dialog = modal(
     current ? "Sostituisci contenuto" : "Aggiungi contenuto",
     `
     <div class="content-choices">
       <button type="button" class="content-choice" data-source="image">${icon("image")}<strong>Immagine propria</strong><small>Scegli un file dalla tua raccolta</small></button>
-      <button type="button" class="content-choice" data-source="stock" aria-expanded="false">${icon("archive")}<strong>Repertorio</strong><small>Cartelli pronti o con il tuo testo</small></button>
+      <button type="button" class="content-choice" data-source="stock" aria-expanded="false">${icon("archive")}<strong>Repertorio</strong><small>Cartelli, clip e conti alla rovescia</small></button>
       <button type="button" class="content-choice" data-source="video">${icon("film")}<strong>Video in loop</strong><small>Ripeti una clip durante la pausa</small></button>
     </div><div class="stock-gallery" id="stock" hidden></div>`,
   );
@@ -124,6 +174,12 @@ async function content(current, room, last) {
     dialog.close();
   };
   const stock = $("#stock");
+  function heading(text) {
+    const h = document.createElement("h3");
+    h.textContent = text;
+    stock.append(h);
+  }
+  heading("Cartelli pronti");
   for (const [label, file] of [
     ["Intervallo", "studio/Intervallo.jpg"],
     ["Ripresa", "studio/Ripresa.jpg"],
@@ -136,6 +192,16 @@ async function content(current, room, last) {
     stock.append(b);
     preview(b.querySelector("img"), file);
   }
+  heading("Cartelli da personalizzare");
+  for (const preset of cardPresets) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "stock-card";
+    b.innerHTML = `<canvas width="320" height="180" aria-hidden="true"></canvas><strong>${icon("edit")}${esc(preset.Title)}</strong>`;
+    drawCard(b.querySelector("canvas"), { ...preset, Subtitle: room });
+    b.onclick = () => done(preset);
+    stock.append(b);
+  }
   const design = document.createElement("button");
   design.type = "button";
   design.className = "button";
@@ -147,6 +213,29 @@ async function content(current, room, last) {
       : "Crea un cartello con il tuo testo");
   design.onclick = () => done("design");
   stock.append(design);
+  heading("Video di repertorio");
+  for (const [label, caption, poster, value] of [
+    [
+      "Sala al tramonto",
+      "Clip · 18 secondi",
+      "sala.webp",
+      "studio/Una sala al tramonto.mp4",
+    ],
+    [
+      "Conto alla rovescia",
+      "Pellicola · scegli da 1 a 60 secondi",
+      "leader.webp",
+      "countdown",
+    ],
+  ]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "stock-card";
+    b.innerHTML = `<img src="/static/${poster}" alt=""><strong>${icon("film")}${label}</strong><small>${caption}</small>`;
+    b.dataset.stockVideo = value;
+    b.onclick = () => done(value);
+    stock.append(b);
+  }
   for (const b of dialog.querySelectorAll("[data-source]"))
     b.onclick = () => {
       if (b.dataset.source !== "stock") return done(b.dataset.source);
@@ -160,11 +249,19 @@ async function content(current, room, last) {
   let kind = "image",
     file,
     settings;
-  if (choice.startsWith("studio/")) file = choice;
-  else if (choice === "design") {
+  if (choice === "countdown") {
+    kind = "video";
+    file = await chooseCountdown(
+      Number(current?.File?.match(/Conto alla rovescia (\d+) s/)?.[1]) || 10,
+    );
+    if (!file) return null;
+  } else if (typeof choice === "string" && choice.startsWith("studio/")) {
+    file = choice;
+    if (file.endsWith(".mp4")) kind = "video";
+  } else if (choice === "design" || typeof choice === "object") {
     const result = await designCard(
       last ? "Closing" : "Opening",
-      current?.Design,
+      typeof choice === "object" ? choice : current?.Design,
       room,
     );
     if (!result) return null;

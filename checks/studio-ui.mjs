@@ -362,6 +362,20 @@ try {
   await wait(
     "typeof document.querySelector(\u0027#pick-film\u0027)?.onclick===\u0027function\u0027",
   );
+  await go("/progetti");
+  await wait(
+    "location.pathname==='/prepara/film' && typeof document.querySelector('#save-draft')?.onclick==='function'",
+  );
+  await fill("#name", "Programma di sabato");
+  await click("#save-draft");
+  await wait(
+    "location.pathname==='/progetti' && !!document.querySelector('.draft-card')",
+  );
+  await run(
+    "sessionStorage.removeItem('studio-draft');localStorage.removeItem('studio-draft')",
+  );
+  await click(".draft-card .open-project");
+  await wait("document.querySelector('#name')?.value==='Programma di sabato'");
   await click("#pick-film");
   await wait("!!document.querySelector(\u0027#files .pick-entry\u0027)");
   await screen("01a-scelta-film");
@@ -563,9 +577,29 @@ try {
     "document.querySelectorAll('#sequence .select-content img').length===2",
   );
   await wait("document.querySelector('#sequence img').naturalWidth===1280");
+  await click("#save-draft");
+  await wait("!!document.querySelector('.draft-card')");
+  await click(".draft-card .open-project");
+  await wait(
+    "location.pathname==='/prepara/intervallo' && !!document.querySelector('.select-content')",
+  );
+  await click("#add-item");
+  await click("[data-source=stock]");
+  await screen("02c-repertorio");
+  await click("[data-stock-video=countdown]");
+  await fill("#leader-length input", "7");
+  await screen("02d-countdown");
+  await click("#leader-form .primary");
+  await wait(
+    "document.querySelectorAll('.sequence-item').length===3 && JSON.parse(sessionStorage.getItem('studio-draft')).p.Sequence.at(-1).NaturalSeconds===7",
+  );
+  await click(".sequence-item:last-child .remove");
   await click(".select-content");
   await click("[data-source=stock]");
   await click("#design-card");
+  await run(
+    "for(const [id,value] of [['card-style','pellicola'],['card-font','mono'],['card-position','center'],['card-scale','grande']]){const e=document.getElementById(id);e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));}",
+  );
   await fill("#card-title", "Intervallo in sala");
   await click("#design-form button.primary");
   await wait(
@@ -652,6 +686,24 @@ try {
   await click("#next");
   await wait(
     "document.body.dataset.view==='review' && document.querySelector('#finish') && !document.querySelector('#finish').disabled",
+  );
+  await click("#save-draft");
+  await wait("!!document.querySelector('.draft-card')");
+  if (remote) {
+    const records = await fetch(remote + "/api/studio/library", {
+      headers: { "X-Pin": pin },
+    }).then((r) => r.json());
+    const saved = records.find((p) => p.DraftStep === "review");
+    assert.equal(saved.Name, "Proiezione di collaudo");
+    assert.equal(
+      saved.Sequence.find((s) => s.Design?.Title === "Intervallo in sala")
+        .Design.Font,
+      "mono",
+    );
+  }
+  await click(".draft-card .open-project");
+  await wait(
+    "document.body.dataset.view==='review' && !document.querySelector('#finish').disabled",
   );
   await screen("03-verifica");
   await click("#finish");
@@ -891,7 +943,7 @@ try {
         "Array.from(document.querySelectorAll('#navigation a use'), el => el.getAttribute('href').split('#')[1]).join(',')",
       )
     ).value,
-    "home,archive,film,live,display,sliders,help",
+    "home,archive,live,display,sliders,help",
   );
   await screen("04-icone-sala");
   await run(
@@ -981,7 +1033,9 @@ try {
       context,
       viewport: { width, height: 844 },
     });
-    await wait("(()=>{const d=document.querySelector('#dialog'),a=d.querySelector('#no'),b=d.querySelector('#yes');return d.scrollWidth<=d.clientWidth && Math.abs(a.offsetHeight-b.offsetHeight)<=1 && b.offsetHeight<=46})()");
+    await wait(
+      "(()=>{const d=document.querySelector('#dialog'),a=d.querySelector('#no'),b=d.querySelector('#yes');return d.scrollWidth<=d.clientWidth && Math.abs(a.offsetHeight-b.offsetHeight)<=1 && b.offsetHeight<=46})()",
+    );
   }
   await screen("07-elimina-proiezione");
   await click("#no");

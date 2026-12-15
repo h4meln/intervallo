@@ -15,7 +15,7 @@ import (
 const (
 	reopenMessage            = 0x8005
 	consoleCapabilityMessage = 0x8008
-	consoleCapability        = 6
+	consoleCapability        = 7
 )
 
 func wide(value string) *uint16 { p, _ := syscall.UTF16PtrFromString(value); return p }

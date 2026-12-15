@@ -9,10 +9,10 @@ import {
   duration,
   intervalDuration,
   freshDraft,
+  readDraft,
   forgetProjectDraft,
   confirmAction,
   notice,
-  demo,
 } from "./core.js";
 import { picture } from "./branding.js";
 boot(async (data) => {
@@ -20,22 +20,54 @@ boot(async (data) => {
     host = $("#projects");
   async function edit(p, duplicate) {
     const record = await api("studio/project?id=" + encodeURIComponent(p.ID));
+    if (record.project.DraftEmptySequence) record.project.Sequence = [];
     if (duplicate) {
       record.project.ID = "";
+      delete record.project.DraftStep;
       record.project.Name = ("Copia di " + record.project.Name).slice(0, 120);
       record.revision = "";
     }
     freshDraft(record.project, record.revision);
-    location.assign("/prepara/film");
+    location.assign(
+      "/prepara/" +
+        ({ interval: "intervallo", review: "verifica" }[
+          record.project.DraftStep
+        ] || "film"),
+    );
+  }
+  async function removeProject(p) {
+    const record = await api("studio/project?id=" + encodeURIComponent(p.ID));
+    const draft = Boolean(record.project.DraftStep);
+    if (draft !== Boolean(p.DraftStep))
+      throw new Error("La scheda è cambiata. Riapri l’archivio.");
+    const confirmed = await confirmAction(
+      draft ? "Eliminare la bozza?" : "Eliminare la proiezione?",
+      draft
+        ? "La preparazione salvata verrà rimossa dall’archivio."
+        : "La scaletta e il punto di stacco verranno eliminati dall’archivio. Il film e i contenuti dell’intervallo resteranno nelle cartelle della sala.",
+      draft ? "Elimina bozza" : "Elimina proiezione",
+      "trash",
+      { project: record.project },
+    );
+    if (!confirmed) return;
+    await api("studio/delete", { ID: p.ID, Base: record.revision });
+    forgetProjectDraft(p.ID);
+    list.splice(
+      list.findIndex((item) => item.ID === p.ID),
+      1,
+    );
+    data = await api("status");
+    $("#search-label").hidden = list.length < 2;
+    if (list.length < 2) $("#search").value = "";
+    draw();
+    notice(draft ? "Bozza eliminata." : "Proiezione eliminata.");
   }
   function draw() {
     host.replaceChildren();
     if (!list.length) {
-      host.innerHTML =
-        '<section class="panel empty"><span class="tile-icon">' +
-        icon("archive") +
-        '</span><h2>Il tuo archivio è pronto</h2><p>Qui ritroverai le proiezioni salvate. Per familiarizzare con i comandi puoi aprire la demo inclusa.</p><button class="button" id="demo"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#test"></use></svg>Esplora la demo</button></section>';
-      $("#demo").onclick = (e) => action(e.currentTarget, demo);
+      location.replace(
+        readDraft()?.p?.ID ? "/prepara/film?nuova=1" : "/prepara/film",
+      );
       return;
     }
     const search = $("#search").value.trim().toLocaleLowerCase();
@@ -48,6 +80,25 @@ boot(async (data) => {
       return;
     }
     for (const p of matches) {
+      if (p.DraftStep) {
+        const card = document.createElement("article");
+        card.className = "library-card draft-card";
+        const step = {
+          film: "1 · Film e stacco",
+          interval: "2 · Intervallo",
+          review: "3 · Verifica",
+        }[p.DraftStep];
+        card.innerHTML = `<div class="archive-cover" aria-hidden="true"></div><span class="eyebrow">Bozza</span><h2><button class="open-project" aria-label="Riprendi la preparazione di ${esc(p.Name)}">${esc(p.Name)}</button></h2><p>${esc(step)}</p><div class="actions"><button type="button" class="button">${icon("edit")}Riprendi bozza</button><button type="button" class="button danger-quiet" data-delete>${icon("trash")}Elimina</button></div>`;
+        picture(card.querySelector(".archive-cover"), p.Cover);
+        for (const b of card.querySelectorAll("button:not([data-delete])")) {
+          b.disabled = active(data.state);
+          b.onclick = () => action(b, () => edit(p, false));
+        }
+        const remove = card.querySelector("[data-delete]");
+        remove.onclick = () => action(remove, () => removeProject(p));
+        host.append(card);
+        continue;
+      }
       const selected = p.ID === data.project.ID;
       const card = document.createElement("article");
       card.className = "library-card" + (selected ? " active" : "");
@@ -75,33 +126,7 @@ boot(async (data) => {
       change.onclick = () => action(change, () => edit(p, false));
       copy.onclick = () => action(copy, () => edit(p, true));
       remove.disabled = selected && active(data.state);
-      remove.onclick = () =>
-        action(remove, async () => {
-          const record = await api(
-            "studio/project?id=" + encodeURIComponent(p.ID),
-          );
-          if (
-            !(await confirmAction(
-              "Eliminare la proiezione?",
-              "La scaletta e il punto di stacco verranno eliminati dall’archivio. Il film e i contenuti dell’intervallo resteranno nelle cartelle della sala.",
-              "Elimina proiezione",
-              "trash",
-              { project: record.project },
-            ))
-          )
-            return;
-          await api("studio/delete", { ID: p.ID, Base: record.revision });
-          forgetProjectDraft(p.ID);
-          list.splice(
-            list.findIndex((item) => item.ID === p.ID),
-            1,
-          );
-          data = await api("status");
-          $("#search-label").hidden = list.length < 2;
-          if (list.length < 2) $("#search").value = "";
-          draw();
-          notice("Proiezione eliminata.");
-        });
+      remove.onclick = () => action(remove, () => removeProject(p));
       host.append(card);
     }
   }

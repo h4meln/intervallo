@@ -106,8 +106,7 @@ boot(async (data, access) => {
           esc(label) +
           "</strong><small>" +
           esc(code) +
-          " · fino al " +
-          new Date(device.Expires * 1000).toLocaleDateString("it-IT") +
+          " · Associato fino alla revoca" +
           '</small></div><button class="button subtle" type="button">' +
           icon("unlink") +
           "Scollega</button>";

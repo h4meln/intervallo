@@ -19,11 +19,16 @@ import (
 	"time"
 )
 
-type CardDesign struct{ Title, Subtitle, Style string }
+type CardDesign struct {
+	Title, Subtitle, Style string
+	Font, Position, Scale  string `json:",omitempty"`
+}
 type Project struct {
+	DraftStep                                       string    `json:",omitempty"`
 	LeadIn                                          []Segment `json:",omitempty"`
 	Cover                                           string    `json:"Cover,omitempty"`
 	Sequence                                        []Segment `json:",omitempty"`
+	DraftEmptySequence                              bool      `json:",omitempty"`
 	AutoResume                                      bool      `json:",omitempty"`
 	CutMillis                                       int       `json:",omitempty"`
 	Cards                                           map[string]CardDesign
@@ -223,6 +228,8 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 			payload["pin"] = app.pin
 		} else if key := app.deviceKey(r); key != "" && paired {
 			payload["deviceCode"] = strings.ToUpper(key[:6])
+			cookie, _ := r.Cookie(app.deviceCookieName())
+			app.rememberBrowser(w, cookie.Value)
 		}
 		answer(w, payload)
 		return
@@ -423,6 +430,9 @@ func (catalog mediaCatalog) validateForSave(p Project) error {
 }
 
 func (catalog mediaCatalog) validate(p Project) error {
+	if p.DraftStep != "" {
+		return errors.New("Completa la bozza prima di avviare la proiezione.")
+	}
 	if strings.TrimSpace(p.Name) == "" || len(p.Name) > 120 || p.Cut < 0 || p.Cut > 86400 || p.cutMS() < 1 || p.cutMS() > 86400000 ||
 		p.CutMillis < 0 || p.CutMillis >= 1000 || (p.Sequence == nil && (p.OpeningSeconds < 1 || p.OpeningSeconds > 86400 || p.LoopSeconds < 1 || p.LoopSeconds > 86400 ||
 		p.ResumeSeconds < 0 || p.ResumeSeconds > 86400)) {

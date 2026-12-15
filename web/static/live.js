@@ -44,7 +44,10 @@ const standard = {
     ["start", "Avvia"],
     ["test", "Ripeti la prova"],
   ],
-  error: [["test", "Riprova lo stacco"]],
+  error: [
+    ["start", "Avvia"],
+    ["test", "Riprova lo stacco"],
+  ],
 };
 function controlButton(host, command, label, style, p, s) {
   const b = document.createElement("button");

@@ -52,9 +52,16 @@ func (app *App) knownDevice(r *http.Request) bool {
 	}
 	app.Lock()
 	defer app.Unlock()
-	return app.config.Devices[key] > time.Now().Unix()
+	return validAssociation(app.config.Devices[key])
 }
 
+const untilRevoked int64 = -1
+
+func validAssociation(expiry int64) bool { return expiry == untilRevoked || expiry > time.Now().Unix() }
+func (app *App) rememberBrowser(w http.ResponseWriter, value string) {
+	const age = 365 * 24 * 60 * 60
+	http.SetCookie(w, &http.Cookie{Name: app.deviceCookieName(), Value: value, Path: "/api/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: age, Expires: time.Now().Add(age * time.Second)})
+}
 func (app *App) pairDevice(w http.ResponseWriter, r *http.Request) {
 	var input struct{ Name string }
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&input); err != nil || len([]rune(input.Name)) > 60 {
@@ -71,7 +78,7 @@ func (app *App) pairDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	value := token(32)
 	now := time.Now()
-	expires := now.AddDate(1, 0, 0)
+
 	app.Lock()
 	defer app.Unlock()
 	next := app.config
@@ -79,13 +86,13 @@ func (app *App) pairDevice(w http.ResponseWriter, r *http.Request) {
 	if next.Devices == nil {
 		next.Devices = make(map[string]int64)
 	}
-	maps.DeleteFunc(next.Devices, func(_ string, expiry int64) bool { return expiry <= now.Unix() })
+	maps.DeleteFunc(next.Devices, func(_ string, expiry int64) bool { return expiry != untilRevoked && expiry <= now.Unix() })
 	if len(next.Devices) >= 256 {
 		reject(w, 409, errors.New("Rimuovi le vecchie associazioni da Postazione."))
 		return
 	}
 	key := fmt.Sprintf("%x", sha256.Sum256([]byte(value)))
-	next.Devices[key] = expires.Unix()
+	next.Devices[key] = untilRevoked
 	next.DeviceNames = maps.Clone(next.DeviceNames)
 	if next.DeviceNames == nil {
 		next.DeviceNames = map[string]string{}
@@ -96,6 +103,6 @@ func (app *App) pairDevice(w http.ResponseWriter, r *http.Request) {
 		reject(w, 500, errors.New("Impossibile salvare il dispositivo."))
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: app.deviceCookieName(), Value: value, Path: "/api/", HttpOnly: true, SameSite: http.SameSiteStrictMode, Expires: expires, MaxAge: int(expires.Sub(now).Seconds())})
+	app.rememberBrowser(w, value)
 	answer(w, map[string]bool{"ok": true})
 }

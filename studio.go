@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 )
 
 //go:embed web/views/*.html web/static/* media/*
@@ -27,9 +26,9 @@ type route struct{ Title, View, Module, Nav string }
 var routes = map[string]route{
 	"/":                   {"Panoramica", "home", "home", "home"},
 	"/progetti":           {"Proiezioni", "library", "library", "library"},
-	"/prepara/film":       {"Scegli il film", "film", "wizard", "wizard"},
-	"/prepara/intervallo": {"Prepara l’intervallo", "interval", "wizard", "wizard"},
-	"/prepara/verifica":   {"Verifica la proiezione", "review", "wizard", "wizard"},
+	"/prepara/film":       {"Scegli il film", "film", "wizard", "library"},
+	"/prepara/intervallo": {"Prepara l’intervallo", "interval", "wizard", "library"},
+	"/prepara/verifica":   {"Verifica la proiezione", "review", "wizard", "library"},
 	"/diretta":            {"Telecomando", "live", "live", "live"},
 	"/postazione":         {"Postazione e rete", "station", "station", "station"},
 	"/aspetto":            {"Personalizza la regia", "appearance", "appearance", "appearance"},
@@ -81,9 +80,10 @@ func (app *App) serveStudio(w http.ResponseWriter, r *http.Request) bool {
 }
 
 var defaultFiles = map[string]string{
-	"studio/Intervallo.jpg":           "intervallo.jpg",
-	"studio/Ripresa.jpg":              "ripresa.jpg",
-	"studio/Una sala al tramonto.mp4": "sala.mp4",
+	"studio/Conto alla rovescia 60 s.mp4": "leader.mp4",
+	"studio/Intervallo.jpg":               "intervallo.jpg",
+	"studio/Ripresa.jpg":                  "ripresa.jpg",
+	"studio/Una sala al tramonto.mp4":     "sala.mp4",
 }
 
 func (app *App) installMedia() error {
@@ -193,6 +193,10 @@ func (app *App) studioAPI(w http.ResponseWriter, r *http.Request, local bool) bo
 		return false
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if r.Method == "POST" && r.URL.Path == "/api/studio/draft" {
+		app.saveDraft(w, r)
+		return true
+	}
 	if r.Method == "POST" && (r.URL.Path == "/api/studio/save" || r.URL.Path == "/api/studio/check") {
 		app.verifyAndSave(w, r)
 		return true
@@ -293,12 +297,11 @@ func (app *App) studioAPI(w http.ResponseWriter, r *http.Request, local bool) bo
 		if r.Method == "GET" {
 			type device struct {
 				ID, Name string
-				Expires  int64
 			}
 			devices := []device{}
 			for id, expires := range app.config.Devices {
-				if expires > time.Now().Unix() && len(id) == 64 {
-					devices = append(devices, device{id, app.config.DeviceNames[id], expires})
+				if validAssociation(expires) && len(id) == 64 {
+					devices = append(devices, device{id, app.config.DeviceNames[id]})
 				}
 			}
 			slices.SortFunc(devices, func(a, b device) int { return strings.Compare(a.ID, b.ID) })
@@ -392,6 +395,10 @@ func (app *App) studioAPI(w http.ResponseWriter, r *http.Request, local bool) bo
 		for _, p := range app.config.projects() {
 			if p.ID == input.ID {
 				next := app.config
+				if p.DraftStep != "" {
+					err = errors.New("Completa la bozza prima di avviare la proiezione.")
+					break
+				}
 				next.Project = p
 				err = app.save(next)
 				break
@@ -424,6 +431,11 @@ func (app *App) verifyAndSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := input.Project
+	p.DraftStep = ""
+	if p.DraftEmptySequence && p.Sequence == nil {
+		p.Sequence = []Segment{}
+	}
+	p.DraftEmptySequence = false
 	app.Lock()
 	catalog := app.catalog()
 	screen := app.config.Display
@@ -493,6 +505,65 @@ func (app *App) verifyAndSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := app.storeProject(p); err != nil {
+		reject(w, 500, err)
+		return
+	}
+	answer(w, p)
+}
+
+// Incomplete shows live in the room archive but never replace the show on the projector.
+func (app *App) saveDraft(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Project             Project
+		Base, DraftID, Step string
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&input); err != nil {
+		reject(w, 400, errors.New("Bozza non leggibile."))
+		return
+	}
+	p := input.Project
+	if input.Step != "film" && input.Step != "interval" && input.Step != "review" {
+		reject(w, 400, errors.New("Passaggio non valido."))
+		return
+	}
+	p.DraftStep = input.Step
+	p.DraftEmptySequence = p.Sequence != nil && len(p.Sequence) == 0
+	p.Name = strings.TrimSpace(p.Name)
+	if p.Name == "" {
+		p.Name = "Proiezione senza titolo"
+	}
+	if len([]rune(p.Name)) > 120 || len(p.Sequence) > 128 || len(p.LeadIn) > 128 {
+		reject(w, 400, errors.New("Controlla il titolo e la lunghezza della scaletta."))
+		return
+	}
+	if p.ID == "" {
+		p.ID = input.DraftID
+	}
+	key, err := hex.DecodeString(p.ID)
+	if err != nil || len(key) != 16 {
+		reject(w, 400, errors.New("Identificativo della bozza non valido."))
+		return
+	}
+	app.Lock()
+	defer app.Unlock()
+	next := app.config
+	list := next.projects()
+	i := slices.IndexFunc(list, func(q Project) bool { return q.ID == p.ID })
+	if i >= 0 {
+		if list[i].DraftStep == "" || (revision(list[i]) != input.Base && revision(list[i]) != revision(p)) {
+			reject(w, 409, errors.New("La bozza è cambiata. Riaprila dall’archivio."))
+			return
+		}
+		list[i] = p
+	} else {
+		if input.Project.ID != "" || input.Base != "" {
+			reject(w, 409, errors.New("La bozza è stata rimossa."))
+			return
+		}
+		list = append(list, p)
+	}
+	next.Library = list
+	if err := app.save(next); err != nil {
 		reject(w, 500, err)
 		return
 	}

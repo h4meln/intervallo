@@ -27,7 +27,7 @@ def wait(phase,timeout=22,position=0):
         if state["Phase"]=="error":raise AssertionError(state)
         time.sleep(.15)
     raise AssertionError((phase,state))
-def check_projection_window(pid, restore=False):
+def check_projection_window(pid, restore=False, close=False):
     import ctypes
     from ctypes import wintypes as W
     user=ctypes.WinDLL("user32",use_last_error=True)
@@ -44,6 +44,10 @@ def check_projection_window(pid, restore=False):
             owner=W.DWORD()
             user.GetWindowThreadProcessId(hwnd,ctypes.byref(owner))
             if owner.value!=pid:continue
+            if close:
+                user.PostMessageW.argtypes=[W.HWND,W.UINT,W.WPARAM,W.LPARAM]
+                assert user.PostMessageW(hwnd,0x112,0xF060,0) # SC_CLOSE, as for Alt+F4
+                return
             user.GetWindowRect.argtypes=[W.HWND,ctypes.POINTER(W.RECT)]
             user.WindowFromPoint.argtypes=[W.POINT]
             user.WindowFromPoint.restype=W.HWND
@@ -162,6 +166,10 @@ try:
     assert api("status")["state"]["Remaining"]==0
     control("resume");wait("second");control("stop")
     print("Ripresa manuale immediata verificata con una durata salvata di 120 secondi.")
+    control("start");wait("lead");check_projection_window(child.pid,close=True)
+    wait("error")
+    control("start");wait("lead");control("stop")
+    print("Chiusura della finestra e riavvio diretto senza prova verificati.")
     print("Scaletta automatica riordinata, pausa e salti della seconda parte OK.")
 finally:
     child.terminate();child.wait()

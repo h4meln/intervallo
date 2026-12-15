@@ -38,6 +38,16 @@ func (app *App) restoreConfig() error {
 	c, err := readConfig(app.configPath)
 	if err == nil {
 		app.config = c
+		changed := false
+		for key, expiry := range c.Devices {
+			if expiry != untilRevoked && validAssociation(expiry) {
+				c.Devices[key] = untilRevoked
+				changed = true
+			}
+		}
+		if changed {
+			return app.save(c)
+		}
 		return nil
 	}
 	if os.IsNotExist(err) {

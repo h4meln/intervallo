@@ -491,3 +491,64 @@ select {
     600 11px/1.6 Consolas,
     monospace;
 }
+
+.stock-gallery h3 {
+  grid-column: 1/-1;
+  margin: 14px 0 0;
+  font-size: 15px;
+}
+.stock-gallery .stock-card {
+  overflow: hidden;
+  border-radius: 10px;
+  padding: 0;
+}
+.stock-card canvas,
+.stock-card img {
+  width: 100%;
+  display: block;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+}
+.stock-card small {
+  display: block;
+  padding: 0 10px 10px;
+}
+.card-type-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 10px;
+}
+.leader-preview {
+  background: #171813;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.leader-preview video {
+  width: 100%;
+  max-height: 36vh;
+  aspect-ratio: 16/9;
+  display: block;
+}
+.leader-duration {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 15px 0;
+}
+.draft-card .eyebrow {
+  color: var(--accent);
+}
+
+.wizard-forward {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+.form-footer:has(.wizard-forward) {
+  flex-wrap: wrap;
+}

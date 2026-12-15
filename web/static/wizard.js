@@ -33,7 +33,7 @@ function persist() {
     summary.textContent =
       "Tempo programmato · " + duration(intervalDuration(project));
   const status = $(".draft-status");
-  if (status) status.textContent = "Bozza salvata nel browser";
+  if (status) status.textContent = "Modifiche su questo dispositivo";
 }
 function nextForm(handler) {
   $("#wizard-form").onsubmit = (e) => {
@@ -122,6 +122,7 @@ async function filmPage() {
       draft.length = 0;
       if (
         !project.Name ||
+        (project.DraftStep && project.Name === "Proiezione senza titolo") ||
         project.Name === baseName(previous).replace(/\.[^.]+$/, "")
       ) {
         project.Name = entry.Name.replace(/\.[^.]+$/, "");
@@ -234,6 +235,25 @@ boot(async (data) => {
   }
   project = draft.p;
   project.Cards ??= {};
+  const saveDraft = $("#save-draft");
+  saveDraft.hidden = !!project.ID && !project.DraftStep;
+  saveDraft.onclick = (e) =>
+    action(e.currentTarget, async () => {
+      const form = $("#wizard-form") || $("#finish").parentElement;
+      form.inert = true;
+      try {
+        await api("studio/draft", {
+          Project: project,
+          DraftID: draft.id,
+          Base: draft.base,
+          Step: view,
+        });
+        finishDraft(draft);
+        location.assign("/progetti");
+      } finally {
+        form.inert = false;
+      }
+    });
   if (
     view !== "film" &&
     (!project.Film ||
