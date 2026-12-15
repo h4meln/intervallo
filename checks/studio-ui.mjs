@@ -585,9 +585,11 @@ try {
   );
   await click("#add-item");
   await click("[data-source=stock]");
+  await click("[data-shelf=videos]");
   await screen("02c-repertorio");
   await click("[data-stock-video=countdown]");
   await fill("#leader-length input", "7");
+  await wait("document.querySelector('.leader-still b').textContent==='7'");
   await screen("02d-countdown");
   await click("#leader-form .primary");
   await wait(
@@ -596,6 +598,7 @@ try {
   await click(".sequence-item:last-child .remove");
   await click(".select-content");
   await click("[data-source=stock]");
+  await click("[data-shelf=models]");
   await click("#design-card");
   await run(
     "for(const [id,value] of [['card-style','pellicola'],['card-font','mono'],['card-position','center'],['card-scale','grande']]){const e=document.getElementById(id);e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));}",

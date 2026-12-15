@@ -492,11 +492,6 @@ select {
     monospace;
 }
 
-.stock-gallery h3 {
-  grid-column: 1/-1;
-  margin: 14px 0 0;
-  font-size: 15px;
-}
 .stock-gallery .stock-card {
   overflow: hidden;
   border-radius: 10px;
@@ -551,4 +546,86 @@ select {
 }
 .form-footer:has(.wizard-forward) {
   flex-wrap: wrap;
+}
+
+.stock-filters,
+.stock-shelf {
+  grid-column: 1/-1;
+  display: grid;
+  gap: 7px;
+}
+.stock-filters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 4px;
+  background: var(--rail);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.stock-filters button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 5px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+}
+.stock-filters button .icon {
+  width: 16px;
+  height: 16px;
+}
+.stock-filters button[aria-pressed="true"] {
+  border-color: var(--line);
+  color: var(--accent);
+  background: var(--paper);
+}
+.stock-shelf {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.stock-shelf > .button {
+  grid-column: 1/-1;
+}
+.stock-shelf .stock-card strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.leader-still {
+  aspect-ratio: 16/9;
+  display: grid;
+  place-items: center;
+  container-type: inline-size;
+  color: #211f19;
+  background:
+    linear-gradient(90deg, transparent 49.8%, #58534e 50%, transparent 50.2%),
+    linear-gradient(0deg, transparent 49.7%, #58534e 50%, transparent 50.3%),
+    radial-gradient(
+      circle closest-side,
+      transparent 68%,
+      #4c4842 68.5%,
+      transparent 69.5%,
+      transparent 76%,
+      #4c4842 76.6%,
+      transparent 77.5%
+    ),
+    conic-gradient(#a59d90 135deg, #ded6c9 135deg);
+}
+.leader-still b {
+  font:
+    700 22cqw/1 Arial,
+    sans-serif;
+}
+@media (max-width: 500px) {
+  .stock-filters button {
+    flex-direction: column;
+    font-size: 12px;
+    gap: 2px;
+  }
+  .leader-duration {
+    align-items: flex-start;
+  }
 }

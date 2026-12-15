@@ -111,12 +111,20 @@ const visibleClips = new IntersectionObserver((entries) => {
 async function chooseCountdown(initial = 10) {
   const d = modal(
     "Crea il conto alla rovescia",
-    `<div class="leader-preview"><video muted playsinline preload="none" poster="/static/leader.webp"></video></div><form id="leader-form"><div class="leader-duration"><div><h3>Da quale numero parti?</h3><p>Un secondo per numero, fino a 1. Il video segue la modalità di ripresa della scaletta.</p></div><div id="leader-length"></div></div><p role="status" id="leader-status"></p><div class="form-footer"><button class="button" type="button" id="leader-play">${icon("play")}Anteprima</button><button class="button primary">${icon("check")}Usa conto alla rovescia</button></div></form>`,
+    `<div class="leader-preview"><div class="leader-still" aria-hidden="true"><b></b></div><video muted playsinline preload="none" hidden></video></div><form id="leader-form"><div class="leader-duration"><div><h3>Da quale numero parti?</h3><p>Un secondo per numero, fino a 1. Il video segue la modalità di ripresa della scaletta.</p></div><div id="leader-length" class="time-fields"></div></div><p role="status" id="leader-status"></p><div class="form-footer"><button class="button" type="button" id="leader-play">${icon("play")}Anteprima</button><button class="button primary">${icon("check")}Usa conto alla rovescia</button></div></form>`,
   );
   let seconds = initial,
     result = null;
   const video = d.querySelector("video"),
     status = $("#leader-status");
+  const still = d.querySelector(".leader-still");
+  function resetDial() {
+    still.querySelector("b").textContent = String(seconds);
+    still.hidden = false;
+    video.hidden = true;
+  }
+  video.onended = resetDial;
+  resetDial();
   $("#leader-length").append(
     stepper(
       "Durata del conto alla rovescia",
@@ -126,6 +134,7 @@ async function chooseCountdown(initial = 10) {
       "Secondi",
       (n) => {
         seconds = n;
+        resetDial();
         video.pause();
         video.removeAttribute("src");
         video.load();
@@ -140,8 +149,12 @@ async function chooseCountdown(initial = 10) {
     video.src = "/api/studio/clip?path=" + encodeURIComponent(file());
     try {
       await video.play();
+      still.hidden = true;
+      video.hidden = false;
       status.textContent = "";
-    } catch {
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      resetDial();
       status.textContent = "Anteprima video non disponibile in questo browser.";
     }
   };
@@ -174,12 +187,35 @@ async function content(current, room, last) {
     dialog.close();
   };
   const stock = $("#stock");
-  function heading(text) {
-    const h = document.createElement("h3");
-    h.textContent = text;
-    stock.append(h);
+  const filters = document.createElement("div");
+  filters.className = "stock-filters";
+  filters.setAttribute("role", "group");
+  filters.setAttribute("aria-label", "Tipo di repertorio");
+  stock.append(filters);
+  function shelf(key, label, glyph) {
+    const group = document.createElement("div"),
+      tab = document.createElement("button");
+    group.className = "stock-shelf";
+    group.hidden = key !== "ready";
+    group.id = "stock-" + key;
+    tab.type = "button";
+    tab.dataset.shelf = key;
+    tab.setAttribute("aria-controls", group.id);
+    tab.innerHTML = icon(glyph) + esc(label);
+    tab.setAttribute("aria-pressed", String(!group.hidden));
+    tab.onclick = () => {
+      for (const b of filters.children) {
+        const selected = b === tab;
+        b.setAttribute("aria-pressed", String(selected));
+        document.getElementById(b.getAttribute("aria-controls")).hidden =
+          !selected;
+      }
+    };
+    filters.append(tab);
+    stock.append(group);
+    return group;
   }
-  heading("Cartelli pronti");
+  const ready = shelf("ready", "Cartelli pronti", "image");
   for (const [label, file] of [
     ["Intervallo", "studio/Intervallo.jpg"],
     ["Ripresa", "studio/Ripresa.jpg"],
@@ -189,10 +225,10 @@ async function content(current, room, last) {
     b.className = "stock-card";
     b.innerHTML = '<img alt=""><strong>' + icon("image") + label + "</strong>";
     b.onclick = () => done(file);
-    stock.append(b);
+    ready.append(b);
     preview(b.querySelector("img"), file);
   }
-  heading("Cartelli da personalizzare");
+  const models = shelf("models", "Personalizzabili", "edit");
   for (const preset of cardPresets) {
     const b = document.createElement("button");
     b.type = "button";
@@ -200,7 +236,7 @@ async function content(current, room, last) {
     b.innerHTML = `<canvas width="320" height="180" aria-hidden="true"></canvas><strong>${icon("edit")}${esc(preset.Title)}</strong>`;
     drawCard(b.querySelector("canvas"), { ...preset, Subtitle: room });
     b.onclick = () => done(preset);
-    stock.append(b);
+    models.append(b);
   }
   const design = document.createElement("button");
   design.type = "button";
@@ -212,8 +248,8 @@ async function content(current, room, last) {
       ? "Modifica testo e stile"
       : "Crea un cartello con il tuo testo");
   design.onclick = () => done("design");
-  stock.append(design);
-  heading("Video di repertorio");
+  models.append(design);
+  const clips = shelf("videos", "Video", "film");
   for (const [label, caption, poster, value] of [
     [
       "Sala al tramonto",
@@ -234,7 +270,7 @@ async function content(current, room, last) {
     b.innerHTML = `<img src="/static/${poster}" alt=""><strong>${icon("film")}${label}</strong><small>${caption}</small>`;
     b.dataset.stockVideo = value;
     b.onclick = () => done(value);
-    stock.append(b);
+    clips.append(b);
   }
   for (const b of dialog.querySelectorAll("[data-source]"))
     b.onclick = () => {
