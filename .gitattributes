@@ -1,0 +1,2 @@
+# Keep the byte offsets of PDF documents intact on Windows.
+*.pdf binary

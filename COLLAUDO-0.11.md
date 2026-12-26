@@ -2,6 +2,10 @@
 
 ## Correzioni operative 0.11.2
 
+Con la build Windows sono passate le prove di riproduzione, la migrazione e la suite Firefox su 40 combinazioni di pagina e larghezza. Dopo un arresto simulato a 01:12:34, la regia ha proposto 01:12:30. Verificati anche la ripresa del timer esteso, F8, F9, F10, il cambio di traccia, i sottotitoli e il ritorno dal cartello di cortesia. Durante la preparazione parallela di un altro spettacolo il film è avanzato di 3,75 s in 3,80 s con 15 richieste di anteprima.
+
+Sono passati `go vet ./...` e `go test -count=1 ./...`. Da una copia pulita dei sorgenti del commit `c128683` è stato possibile ricompilare l’eseguibile e ripetere `go vet` e i cinque test Go mirati, senza usare i documenti originali della specifica o file esterni alla versione registrata del progetto.
+
 | Scenario | Risultato osservato | Come ripetere |
 |---|---|---|
 | Seconda parte dopo arresto del processo | Con LibVLC il film è tornato in pausa nella seconda parte anche dopo aver rimosso le copie del prefilm e del cartello d’intervallo. Il recupero ha usato il progetto interrotto e conservato la nuova selezione per il successivo avvio. | `python checks/projection.py --recovery-only` |

@@ -1,5 +1,7 @@
 # Intervallo 0.11.2 · Prova in sala
 
+[Stampa la scheda A4 per gli operatori](output/pdf/Intervallo-prova-in-sala-0.11.2.pdf)
+
 **Durata prevista 60 minuti, a sala vuota.** L’operatore A presidia il PC di proiezione e le uscite. L’operatore B usa il telefono e controlla il risultato dalla platea.
 
 Data __________  Sala __________  Operatori ____________________
