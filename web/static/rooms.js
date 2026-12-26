@@ -240,6 +240,7 @@ boot(async (data, access) => {
               : ""),
       );
       manage.hidden = !result.manage;
+      $("#add-room").hidden = !result.manage;
       if (result.manage) {
         renderAccess(rooms, result.self);
         $("#join-form").hidden = !!result.link;
@@ -301,6 +302,33 @@ boot(async (data, access) => {
     }
   }
   refreshRooms = poll;
+  $("#add-room").onclick = () => {
+    const d = modal(
+      "Aggiungi sala",
+      `<div class="room-choice">
+    <p>Ogni PC con Intervallo gestisce una sala. Apri Intervallo anche sull’altro PC e collegali alla stessa rete.</p>
+    <p class="room-here">${icon("display")} Su questo PC · <strong>${esc(data.appearance.Room)}</strong></p>
+    <button class="pick-room" data-panel="invite"><span class="tile-icon">${icon("plus")}</span><span><strong>Invita una sala</strong><small>Gestisci le altre sale da qui. Scegli i permessi e genera un codice.</small></span>${icon("arrow")}</button>
+    <button class="pick-room" data-panel="join"><span class="tile-icon">${icon("network")}</span><span><strong>Ho un codice</strong><small>Collega questa sala al PC che ha generato l’invito.</small></span>${icon("arrow")}</button>
+    <a class="button subtle" href="/aspetto">${icon("edit")}Cambia il nome di questa sala</a></div>`,
+    );
+    for (const b of d.querySelectorAll(".pick-room"))
+      b.onclick = () => {
+        d.close();
+        manage.open = true;
+        const panel = $("#" + b.dataset.panel + "-panel");
+        for (const row of manage.querySelectorAll(".room-tools section"))
+          row.classList.toggle("chosen", row === panel);
+        requestAnimationFrame(() => {
+          const input =
+            b.dataset.panel === "join" && !$("#join-form").hidden
+              ? $("#address")
+              : panel;
+          input.focus({ preventScroll: true });
+          panel.scrollIntoView({ block: "start" });
+        });
+      };
+  };
   $("#invite").onclick = (e) =>
     action(e.currentTarget, async () => {
       const r = await api("rooms", {
@@ -309,9 +337,12 @@ boot(async (data, access) => {
       });
       $("#invite-code").value = r.code;
       $("#invitation").hidden = false;
-      $("#invite-address").textContent = (access.urls || [])
-        .map((a) => new URL(a).hostname + ":" + r.port)
-        .join(" · ");
+      $("#invite-address").textContent =
+        (access.urls || [])
+          .map((a) => new URL(a).hostname + ":" + r.port)
+          .join(" · ") ||
+        "Nessun indirizzo di rete. Collega questo PC alla rete della sala.";
+      $("#invitation").scrollIntoView({ block: "nearest" });
     });
   $("#invite-copy").onclick = async () => {
     try {

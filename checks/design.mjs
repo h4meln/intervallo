@@ -39,6 +39,19 @@ export async function checkDesign({
   await size(1440, 970);
   await wait("!!document.querySelector('.hall-card img')?.naturalWidth");
   await checkSwitch("sounds");
+  await click("#add-room");
+  await screen("room-start");
+  await click("[data-panel=join]");
+  await wait("document.activeElement.id==='address'");
+  await click("#manage > summary");
+  await run("window.scrollTo(0,0)");
+  await click("#add-room");
+  await click("[data-panel=invite]");
+  await wait(
+    "document.querySelector('#manage').open && document.querySelector('#invite-panel').classList.contains('chosen')",
+  );
+  await click("#manage > summary");
+  await run("window.scrollTo(0,0)");
   await click(".edit-portrait");
   await wait("!!document.querySelector('#portrait-form input:checked')");
   await click('#portrait-form input[value="cappello"]');
@@ -112,6 +125,15 @@ export async function checkDesign({
   await go("/postazione");
   await wait("!document.querySelector('#sound-config').hidden");
   await checkSwitch("on-fail");
+  await wait(
+    "document.querySelector('#courtesy-preview span').textContent===document.querySelector('#courtesy').value",
+  );
+  await run(
+    "document.querySelector('#courtesy').value='Grazie per la pazienza';document.querySelector('#courtesy').dispatchEvent(new Event('input',{bubbles:true}))",
+  );
+  await wait(
+    "document.querySelector('#courtesy-preview span').textContent==='Grazie per la pazienza'",
+  );
   await see("#sound-config");
   await fit();
   await screen("design-audio-mobile");
@@ -125,12 +147,73 @@ export async function checkDesign({
   await wait("!!document.querySelector('#shelf .asset')");
   await pause(600);
   await screen("design-assets");
+  await click("#new-asset");
+  await click("#dialog [data-source=stock]");
+  await click("#dialog [data-shelf=models]");
+  await screen("library-source");
+  await click("#stock-models .stock-card");
+  await wait("!!document.querySelector('#design-form')");
+  await run(
+    "document.querySelector('#card-title').value='Benvenuti in sala';document.querySelector('#card-title').dispatchEvent(new Event('input',{bubbles:true}))",
+  );
+  await click("#design-form .primary");
+  await wait(
+    "!!document.querySelector('.recent-asset') && !document.querySelector('#dialog').open",
+  );
+  await go("/libreria");
+  await wait(
+    "[...document.querySelectorAll('#shelf .asset')].some(c=>c.textContent.includes('Benvenuti in sala')&&c.textContent.includes('Crea variante'))",
+  );
   await go("/prepara/film");
   await wait("!document.querySelector('#wizard-form').inert");
   await checkSwitch("same-cut");
   await screen("design-cut");
   await go("/prepara/intervallo");
   await wait("!document.querySelector('#wizard-form').inert");
+  await click("#add-item");
+  await wait("!!document.querySelector('#shelf .asset')");
+  await screen("library-picker");
+  await click("#dismiss");
+  await wait("!document.querySelector('#wizard-form').inert");
+  await click("#sequence .sequence-item:first-child input[value=manual]");
+  await checkSwitch("pause-0-wait-min");
+  await click("#pause-0-wait-min");
+  await click("#pause-0-wait-limit");
+  await see("#sequence .sequence-item:first-child");
+  await screen("item-waits");
+  await run(
+    "document.querySelector('#sequence .drag-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}))",
+  );
+  await wait(
+    "document.querySelector('#lead-0-wait-min')?.checked && document.querySelector('#lead-0-wait-limit').checked",
+  );
+  await run(
+    "document.querySelector('#lead-sequence .drag-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))",
+  );
+  await wait(
+    "document.querySelector('#pause-0-wait-min')?.checked && document.querySelector('#pause-0-wait-limit').checked",
+  );
+  await run(
+    "document.querySelector('#pause-0-wait-min-time input').value='6';document.querySelector('#pause-0-wait-min-time input').dispatchEvent(new Event('input',{bubbles:true}))",
+  );
+  await wait(
+    "document.querySelector('#sequence .step-error').textContent.includes('massima')",
+  );
+  await run(
+    "document.querySelector('#pause-0-wait-min-time input').value='0';document.querySelector('#pause-0-wait-min-time input').dispatchEvent(new Event('input',{bubbles:true}))",
+  );
+  await wait(
+    "document.querySelector('#sequence .step-error').textContent===''",
+  );
+
+  await size(390, 844);
+  await fit();
+  await see("#sequence .sequence-item:first-child");
+  await screen("item-waits-mobile");
+  await size(320, 740);
+  await fit();
+  await size(1440, 970);
+  await click("#sequence .sequence-item:first-child input[value=auto]");
   await checkSwitch("wait-limit");
   await click("#wait-limit");
   await see("#wait-options");
@@ -153,10 +236,12 @@ export async function checkDesign({
   );
   await screen("design-countdown-mobile");
   await click("input[name=resume][value=auto]");
-  await wait("document.querySelector('#wait-options').hidden");
+  await wait("!document.querySelector('#wait-options')");
   await click("input[name=resume][value=manual]");
   await wait("!document.querySelector('#wait-options').hidden");
-  console.log("Cinque interruttori verificati in entrambi gli stati.");
+  console.log(
+    "Libreria, scelta sala, anteprima di cortesia e limiti per elemento verificati.",
+  );
   const { checkOperator } = await import("./operator.mjs");
   await checkOperator({ go, run, wait, click, screen, size, fit, preload });
 }

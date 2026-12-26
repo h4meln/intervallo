@@ -5,14 +5,48 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
 type Segment struct {
+	Advance        string `json:",omitempty"`
+	MinWait        int    `json:",omitempty"`
+	MaxWait        int    `json:",omitempty"`
+	Repeat         bool   `json:",omitempty"`
 	Kind, File     string
 	Seconds        int
 	NaturalSeconds int `json:",omitempty"`
 	Design         *CardDesign
+}
+
+// Empty Advance keeps the original behaviour of projections saved before 0.12.
+func (p Project) item(lead bool, i int) Segment {
+	if lead {
+		return p.LeadIn[i]
+	}
+	s := p.Sequence[i]
+	if s.Advance == "" && i == len(p.Sequence)-1 && !p.AutoResume {
+		s.Advance = "manual"
+		s.MaxWait = p.MaxWait
+		s.Repeat = p.RepeatFinal
+	}
+	return s
+}
+func (s Segment) once() bool {
+	return s.Advance == "manual" && !s.Repeat && s.Kind == "video" && strings.HasPrefix(s.File, "studio/Conto alla rovescia ")
+}
+func (s Segment) playSeconds() int {
+	if s.Advance != "manual" {
+		return s.Seconds
+	}
+	if !s.once() {
+		return 0
+	}
+	if s.NaturalSeconds > 0 {
+		return s.NaturalSeconds
+	}
+	return max(1, s.Seconds)
 }
 
 func (p Project) cutMS() int { return p.Cut*1000 + p.CutMillis }
@@ -40,7 +74,12 @@ func (catalog mediaCatalog) validateItems(items []Segment, manual bool) error {
 		if item.Kind != "image" && item.Kind != "video" {
 			return errors.New("Tipo di elemento non valido.")
 		}
-		manualEnd := i == len(items)-1 && manual
+		manualEnd := item.Advance == "manual" || item.Advance == "" && i == len(items)-1 && manual
+		if item.Advance != "" && item.Advance != "manual" && item.Advance != "auto" ||
+			item.MinWait < 0 || item.MinWait > 86400 || item.MaxWait < 0 || item.MaxWait > 86400 ||
+			item.NaturalSeconds < 0 || item.NaturalSeconds > 86400 || item.MaxWait > 0 && item.MaxWait < item.MinWait {
+			return fmt.Errorf("Controlla i tempi di attesa dell’elemento %d.", i+1)
+		}
 		if item.Seconds < 0 || item.Seconds > 86400 || (item.Seconds == 0 && !manualEnd) {
 			return fmt.Errorf("Controlla la durata dell’elemento %d.", i+1)
 		}
@@ -66,40 +105,54 @@ func (app *App) beginBreak(ms int) error {
 }
 func (app *App) showSegment(i int) error {
 	p := app.show()
-	if i == len(p.Sequence) {
-		if p.AutoResume {
-			return app.resumeFilm()
-		}
-		if p.finalCountdown() {
-			if err := app.playItem("holding", i-1, Segment{File: "studio/Ripresa.jpg", Kind: "image"}, app.resumeMS/1000); err != nil {
-				return err
-			}
-		}
-		app.hold()
-		return nil
+	if i >= len(p.Sequence) {
+		return app.resumeFilm()
 	}
-	item := p.Sequence[i]
-	if i == len(p.Sequence)-1 && !p.AutoResume {
-		if p.finalCountdown() {
-			item.Seconds = max(1, item.NaturalSeconds, item.Seconds)
-			if item.NaturalSeconds > 0 {
-				item.Seconds = item.NaturalSeconds
-			}
-		} else {
-			item.Seconds = 0
-		}
-	}
-	return app.playItem("segment", i, item, app.resumeMS/1000)
+	return app.playItem("segment", i, p.item(false, i), app.resumeMS/1000)
 }
-
 func (app *App) leadIn(i int) error {
 	p := app.show()
 	if i >= len(p.LeadIn) {
 		return app.enter("first", p.Film, app.firstStart(), 0)
 	}
-	return app.playItem("lead", i, p.LeadIn[i], 0)
+	return app.playItem("lead", i, p.item(true, i), 0)
 }
-
+func (app *App) advanceItem() error {
+	if app.state.Minimum > 0 || app.state.Once {
+		return errors.New("Attendi il tempo minimo prima di proseguire.")
+	}
+	i := app.state.SegmentIndex + 1
+	if app.state.Phase == "lead" {
+		return app.leadIn(i)
+	}
+	return app.showSegment(i)
+}
+func (app *App) waitOnItem(item Segment, still bool) {
+	st := &app.state
+	if st.Phase == "segment" && st.SegmentIndex == len(app.show().Sequence)-1 {
+		st.Phase = "holding"
+	}
+	st.Manual, st.Still, st.Once = true, still, false
+	st.Minimum, st.Remaining = item.MinWait, item.MaxWait
+	app.since = time.Now()
+	app.deadline = time.Time{}
+	if item.MaxWait > 0 {
+		app.deadline = app.since.Add(time.Duration(item.MaxWait) * time.Second)
+	}
+}
+func (app *App) waitAfterCountdown(phase string, i int, item Segment, position int) error {
+	file, err := app.resolve("studio/Ripresa.jpg")
+	if err != nil {
+		return err
+	}
+	app.vlc.film = false
+	if err = app.vlc.play(file, 0, false); err != nil {
+		return err
+	}
+	app.state = State{Phase: phase, SegmentIndex: i, Position: position, Rehearsal: app.state.Rehearsal}
+	app.waitOnItem(item, true)
+	return nil
+}
 func (app *App) playItem(phase string, i int, item Segment, position int) error {
 	file, err := app.resolve(item.File)
 	if err != nil {
@@ -109,15 +162,37 @@ func (app *App) playItem(phase string, i int, item Segment, position int) error 
 		return fmt.Errorf("Contenuto %d · %s non disponibile. Ricollega il file o torna al film.", i+1, filepath.Base(item.File))
 	}
 	app.vlc.film = false
-	if err = app.vlc.play(file, app.itemStart, item.Kind == "video" && !(phase == "segment" && i == len(app.show().Sequence)-1 && app.show().finalCountdown())); err != nil {
+	if err = app.vlc.play(file, app.itemStart, item.Kind == "video" && !item.once()); err != nil {
 		return err
 	}
 	app.itemStart = 0
-	app.state = State{Phase: phase, SegmentIndex: i, Position: position, Rehearsal: app.state.Rehearsal, Remaining: item.Seconds}
-	if item.Seconds == 0 {
-		app.hold()
+	seconds := item.playSeconds()
+	app.state = State{Phase: phase, SegmentIndex: i, Position: position, Rehearsal: app.state.Rehearsal, Remaining: seconds, Once: item.once()}
+	if item.Advance == "manual" && !item.once() {
+		app.waitOnItem(item, false)
 	} else {
-		app.deadline = time.Now().Add(time.Duration(item.Seconds) * time.Second)
+		app.deadline = time.Now().Add(time.Duration(seconds) * time.Second)
+	}
+	return nil
+}
+func (app *App) tickItem(status Playback) error {
+	st := &app.state
+	item := app.show().item(st.Phase == "lead", st.SegmentIndex)
+	if st.Manual {
+		st.Minimum = max(0, item.MinWait-app.elapsed())
+	}
+	if st.Once && (st.Remaining == 0 || status.State == "ended") {
+		return app.waitAfterCountdown(st.Phase, st.SegmentIndex, item, st.Position)
+	}
+	if !app.deadline.IsZero() && st.Remaining == 0 && st.Minimum == 0 {
+		return app.advanceItem()
+	}
+	if !st.Still && item.Kind == "video" && status.State == "ended" {
+		file, err := app.resolve(item.File)
+		if err != nil {
+			return err
+		}
+		return app.vlc.play(file, 0, true)
 	}
 	return nil
 }

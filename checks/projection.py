@@ -8,6 +8,8 @@ parser=argparse.ArgumentParser()
 parser.add_argument("--hold",type=int,default=5,help="Seconds to leave the manual closing card unattended")
 parser.add_argument("--editor-only", action="store_true", help="Measure playback during preview and archive operations only")
 parser.add_argument("--recovery-only", action="store_true", help="Exercise missing files, second half recovery and explicit discard")
+parser.add_argument("--protection-only",action="store_true")
+parser.add_argument("--steps-only",action="store_true")
 args=parser.parse_args()
 root=Path(__file__).resolve().parents[1]
 profile=Path(tempfile.mkdtemp(prefix="intervallo-playback-"))
@@ -34,7 +36,7 @@ def wait(phase,timeout=22,position=0):
         if state["Phase"]=="error":raise AssertionError(state)
         time.sleep(.15)
     raise AssertionError((phase,state))
-def check_projection_window(pid, restore=False, close=False, key=None):
+def check_projection_window(pid, restore=False, close=False, key=None, capture=None):
     import ctypes
     from ctypes import wintypes as W
     user=ctypes.WinDLL("user32",use_last_error=True)
@@ -51,6 +53,11 @@ def check_projection_window(pid, restore=False, close=False, key=None):
             owner=W.DWORD()
             user.GetWindowThreadProcessId(hwnd,ctypes.byref(owner))
             if owner.value!=pid:continue
+            if capture:
+                overlay=user.FindWindowExW(hwnd,0,"Intervallo.Protection",None)
+                assert overlay
+                capture_protection(overlay, capture)
+                return
             if key is not None:
                 user.PostMessageW.argtypes=[W.HWND,W.UINT,W.WPARAM,W.LPARAM]
                 assert user.PostMessageW(hwnd,0x100,key,1)
@@ -163,6 +170,114 @@ def check_parallel_editor():
           f"A avanzata di {played:.2f} s in {elapsed:.2f} s, "
           f"risposta massima su {len(latency)} letture di stato {max(latency)*1000:.0f} ms", flush=True)
 
+def capture_protection(hwnd, name):
+    """Sample the visible child surface itself, never the desktop or other apps."""
+    import ctypes as c, struct, zlib
+    from ctypes import wintypes as W
+    gdi=c.windll.gdi32
+    u=c.windll.user32
+    u.GetDC.restype=gdi.CreateCompatibleDC.restype=gdi.CreateDIBSection.restype=gdi.SelectObject.restype=W.HANDLE
+    u.IsWindowVisible.argtypes=[W.HWND]
+    assert u.IsWindowVisible(hwnd)
+    rect=W.RECT()
+    u.GetClientRect(W.HWND(hwnd),c.byref(rect))
+    w,h=rect.right,rect.bottom
+    assert w>0 and h>0
+    dc=W.HANDLE(u.GetDC(W.HWND(hwnd)))
+    mem=W.HANDLE(gdi.CreateCompatibleDC(dc))
+    header=struct.pack("<IiiHHIIiiII",40,w,-h,1,32,0,0,0,0,0,0)
+    buf=c.c_void_p()
+    bmp=W.HANDLE(gdi.CreateDIBSection(dc,header,0,c.byref(buf),None,0))
+    old=W.HANDLE(gdi.SelectObject(mem,bmp))
+    try:
+        assert gdi.BitBlt(mem,0,0,w,h,dc,0,0,0xCC0020)
+        gdi.GdiFlush()
+        raw=c.string_at(buf,w*h*4)
+    finally:
+        gdi.SelectObject(mem,old)
+        gdi.DeleteObject(bmp)
+        gdi.DeleteDC(mem)
+        u.ReleaseDC(W.HWND(hwnd),dc)
+    rgb=bytearray(w*h*3)
+    for i in range(3):rgb[i::3]=raw[2-i::4]
+    if name.startswith("black"):
+        assert not any(rgb), ("black", min(rgb),max(rgb))
+        print(f"Nero RGB 0,0,0 su tutti i {w*h} pixel.",flush=True)
+    else:
+        assert max(rgb)>225 and min(rgb)<40
+        def chunk(key,payload):
+            return struct.pack(">I",len(payload))+key+payload+struct.pack(">I",zlib.crc32(key+payload))
+        rows=b"".join(b"\0"+rgb[i:i+w*3] for i in range(0,len(rgb),w*3))
+        dest=profile/(name+".png")
+        dest.write_bytes(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(rows))+chunk(b"IEND",b""))
+        print(dest,flush=True)
+
+def check_protection():
+    control("test")
+    wait("first")
+    for mode in ["black","courtesy","black-again"]:
+        control(mode.split("-")[0])
+        time.sleep(.45)
+        check_projection_window(child.pid,capture=mode)
+    control("return")
+    wait("first")
+    control("stop")
+
+def check_steps():
+    global child,url
+    demo=api("status")["project"]
+    manual=dict(Kind="image",File=demo["Opening"],Seconds=0,Advance="manual",MinWait=2,MaxWait=0)
+    auto=dict(Kind="image",File=demo["Closing"],Seconds=1,Advance="auto")
+    leader=dict(Kind="video",File="studio/Conto alla rovescia 2 s.mp4",Seconds=2,NaturalSeconds=2,Advance="manual")
+    p=dict(demo,ID="",Name="Tempi per elemento",Cut=2,LeadIn=[manual,auto],AutoResume=False,
+           Sequence=[dict(manual,MinWait=5),leader,dict(manual,MinWait=1,MaxWait=3),auto])
+    api("studio/save",dict(Project=p))
+    def blocked(command):
+        try:control(command)
+        except AssertionError as e:assert "409" in str(e),e
+        else:raise AssertionError(command+" anticipato")
+    def step(index,ready=False,still=False,timeout=12):
+        until=time.monotonic()+timeout
+        while time.monotonic()<until:
+            s=api("status")["state"]
+            if s["Phase"]=="segment" and s["SegmentIndex"]==index and s["Manual"] and (not ready or not s["Minimum"]) and (not still or s["Still"]):return s
+            time.sleep(.10)
+        raise AssertionError(s)
+    control("start")
+    assert wait("lead")["Manual"]
+    blocked("next")
+    time.sleep(2.5)
+    assert wait("lead")["SegmentIndex"]==0
+    control("next")
+    wait("first")
+    assert step(0)["Minimum"]>0
+    blocked("next")
+    blocked("shorten")
+    time.sleep(.3)
+    child.kill();child.wait()
+    child,url=launch()
+    control("recover")
+    assert step(0)["Minimum"]>0
+    blocked("next")
+    step(0,True)
+    control("next")
+    step(1,True,True)
+    control("next")
+    assert step(2)["Minimum"]>0
+    blocked("next")
+    wait("second")
+    control("stop")
+    print("Prefilm manuale, minimo dopo riavvio, countdown intermedio, massimo e finale automatico OK",flush=True)
+    p.update(LeadIn=[],Sequence=[dict(manual,MinWait=2)],AutoResume=True)
+    api("studio/save",dict(Project=p))
+    control("start")
+    assert wait("holding")["Minimum"]>0
+    blocked("resume")
+    time.sleep(2.6)
+    control("resume");wait("second");control("stop")
+    control("full");wait("first");wait("segment");wait("second");wait("idle")
+    print("Ripresa finale manuale e prova completa senza arresti OK",flush=True)
+
 def check_recovery_files():
     global child, url
     files = profile / "Media"
@@ -233,6 +348,12 @@ def check_recovery_files():
 child,url=launch()
 try:
     api("studio/demo",{})
+    if args.steps_only:
+        check_steps()
+        raise SystemExit(0)
+    if args.protection_only:
+        check_protection()
+        raise SystemExit(0)
     if args.recovery_only:
         check_recovery_files()
         raise SystemExit(0)

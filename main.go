@@ -42,7 +42,8 @@ type Project struct {
 	Cut, OpeningSeconds, LoopSeconds, ResumeSeconds int
 }
 type Config struct {
-	Included    []string `json:",omitempty"`
+	Designs     map[string]CardDesign `json:",omitempty"`
+	Included    []string              `json:",omitempty"`
 	RoomID      string
 	Output      SoundSettings
 	Templates   []Template        `json:",omitempty"`
@@ -57,6 +58,8 @@ type Config struct {
 	Project     Project
 }
 type State struct {
+	Manual, Once, Still bool
+	Minimum             int
 	Paused              bool
 	SegmentIndex        int
 	Rehearsal           bool
@@ -530,16 +533,15 @@ func (app *App) control(action string) error {
 		}
 		app.protect(action)
 	case "next":
-		if app.state.Phase == "lead" {
-			err = app.leadIn(app.state.SegmentIndex + 1)
-			break
-		}
-		if app.state.Phase != "segment" {
+		if app.state.Phase != "lead" && app.state.Phase != "segment" {
 			return errors.New("Nessun elemento da avanzare.")
 		}
-		err = app.showSegment(app.state.SegmentIndex + 1)
+		if app.state.Minimum > 0 || app.state.Once {
+			return errors.New("Attendi prima di passare al contenuto successivo.")
+		}
+		err = app.advanceItem()
 	case "extend", "shorten":
-		if (app.state.Phase != "loop" && app.state.Phase != "segment") || app.deadline.IsZero() {
+		if app.state.Manual || app.state.Once || (app.state.Phase != "loop" && app.state.Phase != "segment") || app.deadline.IsZero() {
 			return errors.New("Il video dell’intervallo deve essere in riproduzione.")
 		}
 		if action == "shorten" {
@@ -553,6 +555,9 @@ func (app *App) control(action string) error {
 		}
 		err = app.advance("closing", p.Closing, p.ResumeSeconds)
 	case "resume":
+		if app.state.Minimum > 0 {
+			return errors.New("Attendi il tempo minimo prima di riprendere.")
+		}
 		if app.state.Phase != "closing" && app.state.Phase != "holding" {
 			return errors.New("Mostra prima il cartello di ripresa.")
 		}
@@ -620,34 +625,7 @@ func (app *App) tick() error {
 			app.finish("done")
 		}
 	case "lead", "segment", "holding":
-		if app.state.Phase == "holding" && !app.deadline.IsZero() && app.state.Remaining == 0 {
-			return app.resumeFilm()
-		}
-		var item Segment
-		if app.state.Phase == "lead" {
-			if app.state.Remaining == 0 {
-				return app.leadIn(app.state.SegmentIndex + 1)
-			}
-			item = p.LeadIn[app.state.SegmentIndex]
-		} else {
-			if app.state.Phase == "segment" && app.state.Remaining == 0 {
-				return app.showSegment(app.state.SegmentIndex + 1)
-			}
-			item = p.Sequence[app.state.SegmentIndex]
-		}
-		if app.state.Phase == "holding" && p.finalCountdown() {
-			return nil
-		}
-		if item.Kind == "video" && status.State == "ended" {
-			if app.state.Phase == "segment" && app.state.SegmentIndex == len(p.Sequence)-1 && p.finalCountdown() {
-				return app.showSegment(len(p.Sequence))
-			}
-			file, err := app.resolve(item.File)
-			if err != nil {
-				return err
-			}
-			return app.vlc.play(file, 0, true)
-		}
+		return app.tickItem(status)
 	case "opening":
 		if app.state.Remaining == 0 {
 			if p.Loop == "" {
@@ -702,7 +680,7 @@ func (app *App) run() {
 			if err := app.tick(); err != nil {
 				app.fail(err)
 			}
-			if before.Phase != app.state.Phase || before.SegmentIndex != app.state.SegmentIndex {
+			if before.Phase != app.state.Phase || before.SegmentIndex != app.state.SegmentIndex || before.Manual != app.state.Manual || before.Minimum > 0 && app.state.Minimum == 0 {
 				app.changed()
 			} else if time.Since(app.lastWrite) >= 4500*time.Millisecond {
 				app.checkpoint()

@@ -3,7 +3,7 @@
   <div><p class="eyebrow">Regia multisala</p><h1>Le mie sale</h1>
     <p id="rooms-status" role="status">Connessione in corso…</p>
   </div>
-  <label class="switch-row room-sound"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#bell"></use></svg><span>Avvisi sonori<small>Con la pagina aperta</small></span><input type="checkbox" id="sounds" role="switch"><span class="switch-track" aria-hidden="true"></span></label>
+  <div class="hall-actions"><button hidden id="add-room" class="button primary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg>Aggiungi sala</button><label class="switch-row room-sound"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#bell"></use></svg><span>Avvisi sonori<small>Con la pagina aperta</small></span><input type="checkbox" id="sounds" role="switch"><span class="switch-track" aria-hidden="true"></span></label></div>
 </div>
 <div id="rooms" aria-label="Sale associate"></div>
 <section class="panel" id="rooms-secure" hidden>
@@ -16,20 +16,20 @@
 <details class="panel" id="manage" hidden>
   <summary><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#network"></use></svg></span><span>Gestisci le associazioni<small>Invita una sala o collegati a un coordinatore</small></span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#down"></use></svg></summary>
   <div class="room-tools">
-    <section>
-      <h2><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg>Invita una sala</h2>
-      <p>Usa questo PC come coordinatore. Inserisci l’indirizzo e il codice sul PC che vuoi aggiungere.</p>
+    <section id="invite-panel" tabindex="-1">
+      <small class="room-step">1 · Sul PC coordinatore</small><h2><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg>Invita una sala</h2>
+      <p>Scegli i permessi e genera il codice da inserire sull’altro PC entro 5 minuti.</p>
       <label>Da qui potrai<select id="grant"><option value="view">Solo visualizzare lo stato</option><option value="control">Visualizzare e comandare</option></select></label>
       <button class="button primary" id="invite"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg>Genera invito</button>
       <div id="invitation" hidden>
-        <small>Indirizzo del coordinatore</small><strong id="invite-address"></strong>
+        <p>Ora apri <strong>Le mie sale → Aggiungi sala</strong> sull’altro PC e scegli <strong>Ho un codice</strong>.</p><small>Indirizzo del coordinatore</small><strong id="invite-address"></strong>
         <label>Codice monouso · 5 minuti<input readonly id="invite-code"></label>
         <button class="button" id="invite-copy"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#copy"></use></svg>Copia codice</button>
       </div>
       <details id="coordinator-info" hidden><summary><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg>Accesso da telefono</summary><p>Apri l’indirizzo HTTPS e verifica l’impronta del certificato. Riserva un IP stabile nel router.</p><div id="https"></div></details>
     </section>
-    <section>
-      <h2><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#display"></use></svg>Collega questa sala</h2>
+    <section id="join-panel" tabindex="-1">
+      <small class="room-step">2 · Sul PC della nuova sala</small><h2><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#display"></use></svg>Collega questa sala</h2>
       <p id="link-info"></p>
       <div id="join-form">
         <label>Indirizzo del coordinatore<input placeholder="192.168.1.10:18766" id="address" autocapitalize="off" spellcheck="false"></label>

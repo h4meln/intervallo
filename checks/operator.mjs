@@ -62,6 +62,15 @@ function simulateRooms() {
         "Il giardino delle meraviglie",
         window.seconds,
       );
+      if (window.waitingStep !== undefined) {
+        peer.Data.UntilCut = 0;
+        Object.assign(peer.Data.state, {
+          Phase: "segment",
+          Manual: true,
+          Minimum: window.waitMinimum,
+          SegmentIndex: window.waitingStep,
+        });
+      }
       Object.assign(peer, {
         Online: window.peerOnline,
         Control: window.peerControl,
@@ -82,6 +91,31 @@ function simulateRooms() {
         "Una sala al tramonto",
         window.own,
       );
+      if (window.minSeconds !== undefined) {
+        body.live.project.Sequence = [
+          {
+            Kind: "image",
+            File: "studio/Intervallo.jpg",
+            Advance: "manual",
+            MinWait: 10,
+            MaxWait: 300,
+          },
+          {
+            Kind: "image",
+            File: "studio/Ripresa.jpg",
+            Advance: "auto",
+            Seconds: 5,
+          },
+        ];
+        Object.assign(body.live.state, {
+          Phase: "segment",
+          Manual: true,
+          Minimum: window.minSeconds,
+          Remaining: 295,
+          SegmentIndex: 0,
+        });
+        Object.assign(body.live, { UntilCut: 0, Elapsed: 5 });
+      }
       body.state = body.live.state;
       body.project = body.live.project;
     }
@@ -113,6 +147,15 @@ export async function checkOperator({
   await run("window.seconds=59");
   await wait(third + ".textContent.includes('59')");
   assert.equal((await run("window.beeps")).value, 2);
+  await run("window.waitingStep=0;window.waitMinimum=5");
+  await wait(third + ".textContent.includes('Attesa minima')");
+  assert.equal((await run("window.beeps")).value, 2);
+  await run("window.waitMinimum=0");
+  await wait(
+    third + ".textContent.includes('Attesa operatore') && window.beeps===3",
+  );
+  await run("window.waitingStep=1");
+  await wait("window.beeps===4");
   await go("/diretta");
   await size(390, 844);
   await wait(
@@ -168,6 +211,18 @@ export async function checkOperator({
   await wait("!!document.querySelector('.topbar #menu')");
   await screen("telecomando-multisala");
   await go("/diretta");
+  await size(390, 844);
+  await run("window.minSeconds=5");
+  await wait(
+    "document.querySelector('[data-command=next]')?.disabled && document.querySelector('#timer-label').textContent.includes('disponibile') && !document.querySelector('[data-command=shorten]')",
+  );
+  await screen("step-locked");
+  await fit();
+  await run("window.minSeconds=0");
+  await wait(
+    "!document.querySelector('[data-command=next]').disabled && document.querySelector('#timer-label').textContent.includes('automatico')",
+  );
+  await screen("step-ready");
   await run("window.recovery=true");
   await wait("!!document.querySelector('[data-command=discard-recovery]')");
   await click("[data-command=discard-recovery]");

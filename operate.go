@@ -73,7 +73,7 @@ func (app *App) snapshot() Snapshot {
 	if app.writeFailed.Load() {
 		s.Warning += " Recupero non aggiornato. Controlla il disco."
 	}
-	if st.Phase == "holding" || st.Phase == "closing" {
+	if st.Manual || st.Phase == "holding" || st.Phase == "closing" {
 		s.Elapsed = app.elapsed()
 	}
 	if st.Phase == "first" && p.programmed() {
@@ -92,10 +92,17 @@ func (app *App) prediction() string {
 	}
 	p := app.show()
 	st := app.state
+	// A manual step has no exact end time, even with an upper bound.
+	if st.Manual || st.Once {
+		return "Fine da definire"
+	}
 	seconds := (app.duration - app.positionMS + 999) / 1000
 	if st.Phase == "lead" {
 		seconds = st.Remaining + (app.duration+999)/1000
 		for _, v := range p.LeadIn[st.SegmentIndex+1:] {
+			if v.Advance == "manual" {
+				return "Fine da definire"
+			}
 			seconds += v.Seconds
 		}
 	}
@@ -122,22 +129,18 @@ func (app *App) prediction() string {
 				seconds += p.ResumeSeconds
 			}
 		} else {
-			if !p.AutoResume && p.MaxWait == 0 {
-				return "Fine da definire"
-			}
 			start := 0
 			if app.inBreak() {
 				start = st.SegmentIndex + 1
 			}
 			for i := start; i < len(p.Sequence); i++ {
-				if i == len(p.Sequence)-1 && !p.AutoResume && !p.finalCountdown() {
-					break
+				item := p.item(false, i)
+				if item.Advance == "manual" {
+					return "Fine da definire"
 				}
-				seconds += p.Sequence[i].Seconds
+				seconds += item.Seconds
 			}
-			if !p.AutoResume && st.Phase != "holding" {
-				seconds += p.MaxWait
-			}
+
 		}
 	}
 	return "Fine prevista alle " + time.Now().Add(time.Duration(seconds)*time.Second).Format("15:04")

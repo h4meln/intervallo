@@ -411,10 +411,12 @@ try {
   await click(".draft-card .open-project");
   await wait("document.querySelector('#name')?.value==='Programma di sabato'");
   await click("#pick-film");
+    await click("#new-asset");
   await wait("!!document.querySelector(\u0027#files .pick-entry\u0027)");
   await screen("01a-scelta-film");
   await choose(movie);
   await click("#choose-cover");
+  await click("#new-asset");
   await choose(path.join(samples, "intervallo.jpg"));
   await wait(
     "document.querySelector('#cover-preview').style.backgroundImage.includes('/api/studio/image') && document.querySelector('.film-source').dataset.cover === document.querySelector('#cover-preview').dataset.cover",
@@ -668,6 +670,7 @@ try {
   await fill(".sequence-item:first-child .unit-stepper:first-child input", "0");
   await fill(".sequence-item:first-child .unit-stepper:last-child input", "2");
   await click("#add-item");
+  await click("#new-asset");
   await click("[data-source=video]");
   await click("#server-choice");
   await wait("document.querySelector('#files').textContent.includes('media')");
@@ -680,7 +683,7 @@ try {
   await fill("#filter", "sala");
   await click("#files button");
   await wait(
-    "document.querySelectorAll('.sequence-item').length===3 && JSON.parse(sessionStorage.getItem('studio-draft')).p.Sequence.at(-1).NaturalSeconds===18 && !document.querySelector('.sequence-item:last-child fieldset')",
+    "document.querySelectorAll('.sequence-item').length===3 && JSON.parse(sessionStorage.getItem('studio-draft')).p.Sequence.at(-1).NaturalSeconds===18 && !!document.querySelector('.sequence-item:last-child fieldset')",
   );
   await run(
     "document.querySelector('.sequence-item:last-child .drag-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}))",
@@ -689,11 +692,11 @@ try {
     "document.querySelector('.sequence-item:nth-child(2) h3').textContent==='sala.mp4'",
   );
   await fill(".sequence-item:nth-child(2) .unit-stepper:last-child input", "4");
-  await click("input[value=auto]");
+  await click("#sequence .sequence-item:last-child input[value=auto]");
   await wait(
-    "!!document.querySelector('#sequence .sequence-item:last-child .time-fields input') && document.querySelector('.resume-hint').textContent.includes('automaticamente')",
+    "!!document.querySelector('#sequence .sequence-item:last-child .time-fields input') && document.querySelector('#sequence .sequence-item:last-child .resume-hint').textContent.includes('automaticamente')",
   );
-  await click("input[value=manual]");
+  await click("#sequence .sequence-item:last-child input[value=manual]");
   assert.equal(
     (
       await run(
@@ -763,7 +766,6 @@ try {
     "document.querySelectorAll('#sequence .sequence-item').length===3",
   );
   await click("#add-item");
-  await click("#browse-assets");
   await wait("!!document.querySelector('#shelf .asset')");
   await fill("#asset-search", "Ripresa.jpg");
   await click("#shelf .asset button");
@@ -833,6 +835,7 @@ try {
       "typeof document.querySelector('#pick-film')?.onclick==='function'",
     );
     await click("#pick-film");
+    await click("#new-asset");
     await wait(
       "document.querySelector('#local-choice')?.textContent.includes('Carica dal dispositivo')",
     );

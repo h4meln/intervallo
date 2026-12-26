@@ -178,12 +178,29 @@ boot(async (data, access) => {
         (v) => (output.Volume = v),
       ),
     );
-    $("#courtesy").value = output.Courtesy;
+    const message = $("#courtesy");
+    message.value = output.Courtesy;
+    function previewCourtesy() {
+      const line = $("#courtesy-preview span");
+      const text = message.value.trim().replace(/\s+/g, " ");
+      line.textContent = text;
+      $("#courtesy-preview").classList.toggle("blank", !text);
+      message.setCustomValidity(
+        text ? "" : "Inserisci il messaggio da mostrare al pubblico.",
+      );
+      line.style.setProperty(
+        "--size",
+        text.length > 105 ? "3cqi" : text.length > 64 ? "3.7cqi" : "4.4cqi",
+      );
+    }
+    message.oninput = previewCourtesy;
+    previewCourtesy();
     $("#on-fail").checked = output.UseCourtesy;
     for (const b of [$("#tone"), $("#save-sound")])
       b.onclick = () =>
         action(b, async () => {
           const test = b.id === "tone";
+          if (!message.reportValidity()) return;
           const c = {
             ...output,
             Device: $("#output").value,

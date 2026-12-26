@@ -43,12 +43,18 @@ type Source struct{ Label, Key, Kind string }
 func (p Project) sources() []Source {
 	files := []Source{{"Film", p.Film, "video"}}
 	for i, s := range p.LeadIn {
+		if s.once() {
+			files = append(files, Source{"Attesa", "studio/Ripresa.jpg", "image"})
+		}
 		files = append(files, Source{fmt.Sprintf("Prima del film %d", i+1), s.File, s.Kind})
 	}
 	if p.BreakMode != "none" {
 		if p.Sequence != nil {
 			for i, s := range p.Sequence {
 				files = append(files, Source{fmt.Sprintf("Intervallo %d", i+1), s.File, s.Kind})
+				if i < len(p.Sequence)-1 && s.once() {
+					files = append(files, Source{"Attesa", "studio/Ripresa.jpg", "image"})
+				}
 			}
 			if p.finalCountdown() {
 				files = append(files, Source{"Attesa", "studio/Ripresa.jpg", "image"})
@@ -190,6 +196,9 @@ func recoveryPlan(p Project, s *PlaybackSession, cmd Command) (Project, int) {
 	i := s.State.SegmentIndex
 	if s.State.Phase == "lead" {
 		p.LeadIn = p.LeadIn[i:]
+		if s.State.Still {
+			p.LeadIn = append([]Segment{{Kind: "image", File: "studio/Ripresa.jpg", Seconds: 1}}, p.LeadIn[1:]...)
+		}
 		return p, 0
 	}
 	p.LeadIn = nil
@@ -205,8 +214,8 @@ func recoveryPlan(p Project, s *PlaybackSession, cmd Command) (Project, int) {
 	p.BreakMode = "manual"
 	switch s.State.Phase {
 	case "segment", "holding":
-		if s.State.Phase == "holding" && p.finalCountdown() {
-			p.Sequence = []Segment{{Kind: "image", File: "studio/Ripresa.jpg", Seconds: 1}}
+		if s.State.Still || s.State.Phase == "holding" && p.finalCountdown() {
+			p.Sequence = append([]Segment{{Kind: "image", File: "studio/Ripresa.jpg", Seconds: 1}}, p.Sequence[i+1:]...)
 		} else {
 			p.Sequence = p.Sequence[i:]
 		}

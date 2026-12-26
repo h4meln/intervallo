@@ -49,7 +49,12 @@ function connection(lost = false) {
         : "Collegata · ") +
     (last ? new Date(last).toLocaleTimeString("it-IT") : "In attesa");
   for (const b of all("[data-command],#sound-bar input"))
-    b.disabled = busy || offline || readOnly;
+    b.disabled =
+      busy ||
+      offline ||
+      readOnly ||
+      (["next", "resume"].includes(b.dataset.command) &&
+        (latest?.state.Minimum > 0 || latest?.state.Once));
 }
 async function refresh() {
   const n = ++request;
@@ -435,7 +440,8 @@ function paint(data) {
     film = ["first", "second"].includes(key);
   const item = (key === "lead" ? p.LeadIn : p.Sequence)?.[s.SegmentIndex];
   picture($(".stage"), room ? "" : p.Cover);
-  const manual = key === "holding" || (key === "closing" && !p.ResumeSeconds);
+  const manual =
+    s.Manual || key === "holding" || (key === "closing" && !p.ResumeSeconds);
   $("#show-name").hidden = has;
   $("#show-name").textContent = has
     ? p.Name
@@ -462,6 +468,12 @@ function paint(data) {
           : key === "first" && p.BreakMode === "none"
             ? "Film in corso"
             : phases[key];
+  if (s.Manual && !l.Mask)
+    $("#phase").textContent = s.Minimum
+      ? "Attesa minima"
+      : key === "holding"
+        ? "Attesa ripresa"
+        : "Attesa operatore";
   const labels = {
     idle: "Punto di stacco",
     lead: "Tempo prima del prossimo passaggio",
@@ -491,6 +503,12 @@ function paint(data) {
           : manual
             ? "Il film riprenderà da"
             : labels[key];
+  if (s.Manual)
+    $("#timer-label").textContent = s.Minimum
+      ? "Comando disponibile tra"
+      : s.Remaining
+        ? "Avanzamento automatico tra"
+        : "In attesa da";
   const left = key === "first" ? l.UntilCut : s.Remaining;
   const timed =
     ["lead", "first", "segment", "loop", "opening", "closing"].includes(key) &&
@@ -502,9 +520,11 @@ function paint(data) {
           ? timedBreak(p)
             ? p.Cut
             : 0
-          : timed && !s.Paused
-            ? left
-            : s.Position,
+          : s.Manual
+            ? s.Minimum || s.Remaining || l.Elapsed
+            : timed && !s.Paused
+              ? left
+              : s.Position,
       )
     : "—";
   const limit = {
@@ -546,14 +566,25 @@ function paint(data) {
         : "") ||
       (s.Paused
         ? "Fotogramma fermo a " + duration(s.Position) + "."
-        : manual
-          ? "In attesa da " +
-            duration(l.Elapsed) +
-            (s.Remaining ? " · Ripresa tra " + duration(s.Remaining) : "")
-          : cue[key] || "");
+        : s.Manual
+          ? (s.Minimum
+              ? "Attendi prima di continuare."
+              : key === "holding"
+                ? "Premi «Riprendi film» quando sei pronto."
+                : key === "lead" && s.SegmentIndex === p.LeadIn.length - 1
+                  ? "Premi «Avvia il film ora» quando sei pronto."
+                  : "Premi «Passa al successivo» quando sei pronto.") +
+            (key === "holding"
+              ? " Ripresa da " + duration(s.Position) + "."
+              : "")
+          : manual
+            ? "In attesa da " +
+              duration(l.Elapsed) +
+              (s.Remaining ? " · Ripresa tra " + duration(s.Remaining) : "")
+            : cue[key] || "");
   const caption = $("#cue");
   if (caption.textContent !== cueText) {
-    if ((key === "lead" || key === "segment") && !s.Error)
+    if ((key === "lead" || key === "segment") && !s.Error && !s.Manual)
       caption.innerHTML = fileName(cueText);
     else caption.textContent = cueText;
   }
@@ -573,6 +604,9 @@ function paint(data) {
     key,
     s.SegmentIndex,
     s.Paused,
+    s.Manual,
+    s.Once,
+    !!s.Minimum,
     l.Version,
     l.Mask,
     saved?.SessionID,
@@ -687,29 +721,24 @@ function paint(data) {
           continue;
 
         if (s.Paused && cmd === "break") continue;
-        if (
-          key === "segment" &&
-          p.Sequence?.at(-1)?.File.startsWith("studio/Conto alla rovescia") &&
-          s.SegmentIndex === p.Sequence.length - 1 &&
-          !p.AutoResume &&
-          !p.RepeatFinal &&
-          cmd !== "next"
-        )
+        if ((s.Manual || s.Once) && (cmd === "extend" || cmd === "shorten"))
           continue;
         const last =
           key === "segment" && s.SegmentIndex === p.Sequence.length - 1;
         controlButton(
           cmd === "test" ? retry : controls,
           cmd,
-          last && cmd === "next"
-            ? p.AutoResume
-              ? "Riprendi film ora"
-              : "Passa all’attesa"
-            : key === "lead" && s.SegmentIndex === p.LeadIn.length - 1
-              ? "Avvia il film ora"
-              : cmd === "break" && p.BreakMode === "manual"
-                ? "Inizia intervallo"
-                : label,
+          s.Once && cmd === "next"
+            ? "Conto alla rovescia in corso"
+            : last && cmd === "next"
+              ? p.AutoResume
+                ? "Riprendi film ora"
+                : "Passa all’attesa"
+              : key === "lead" && s.SegmentIndex === p.LeadIn.length - 1
+                ? "Avvia il film ora"
+                : cmd === "break" && p.BreakMode === "manual"
+                  ? "Inizia intervallo"
+                  : label,
           cmd !== "test" && i === 0 ? "primary" : "subtle",
           p,
           s,

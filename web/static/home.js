@@ -89,17 +89,13 @@ boot((initial, access) => {
         const plan = structuredClone(p);
         editSequence(plan);
         try {
-          const timed = moveSegment(plan, from, to);
+          moveSegment(plan, from, to);
           await api("studio/save", {
             Project: plan,
             Base: data.revision,
             SelectedOnly: true,
           });
-          notice(
-            timed
-              ? "Ordine salvato. Il contenuto spostato dall’attesa ora dura 5 secondi."
-              : "Ordine della scaletta salvato.",
-          );
+          notice("Ordine della scaletta salvato.");
         } catch (e) {
           notice(e.message, true);
         } finally {

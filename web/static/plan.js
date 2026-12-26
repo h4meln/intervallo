@@ -1,4 +1,4 @@
-export function editSequence(p) {
+function expandLegacy(p) {
   if (Array.isArray(p.Sequence)) return;
   p.Sequence = [
     {
@@ -35,18 +35,49 @@ export function moveSegment(p, from, to) {
     throw new Error("Puoi inserire fino a 128 contenuti per sezione.");
   p.LeadIn = order.slice(0, split);
   p.Sequence = order.slice(split + 1);
-  const items = p.Sequence;
-  let timed = false;
-  items.forEach((s, i) => {
-    if (!s.Seconds && (p.AutoResume || i < items.length - 1)) {
-      s.Seconds = 5;
-      timed = true;
+  syncLast(p);
+  return true;
+}
+export function manualStep(p, s, last) {
+  return s.Advance ? s.Advance === "manual" : last && !p.AutoResume;
+}
+export function playsOnce(p, s, last) {
+  return (
+    manualStep(p, s, last) &&
+    !(s.Advance ? s.Repeat : p.RepeatFinal) &&
+    s.File?.startsWith("studio/Conto alla rovescia ")
+  );
+}
+export function stepLabel(p, s, last, duration) {
+  if (!manualStep(p, s, last)) return duration(s.Seconds);
+  const limit = s.Advance ? s.MaxWait : p.MaxWait;
+  const min = s.MinWait || 0;
+  return min && limit
+    ? duration(min) + " – " + duration(limit)
+    : min
+      ? "Dopo " + duration(min)
+      : limit
+        ? "Max " + duration(limit)
+        : "Al comando";
+}
+export function syncLast(p) {
+  const last = p.Sequence?.at(-1);
+  p.AutoResume = last?.Advance !== "manual";
+  p.MaxWait = p.AutoResume ? 0 : last.MaxWait || 0;
+  p.RepeatFinal = !p.AutoResume && !!last.Repeat;
+}
+export function editSequence(p) {
+  expandLegacy(p);
+  p.LeadIn ??= [];
+  for (const item of p.LeadIn) item.Advance ||= "auto";
+  for (const [i, s] of p.Sequence.entries()) {
+    if (s.Advance) continue;
+    const last = i === p.Sequence.length - 1;
+    s.Advance = manualStep(p, s, last) ? "manual" : "auto";
+    if (last) {
+      s.MaxWait = p.MaxWait || 0;
+      s.Repeat = !!p.RepeatFinal;
     }
-  });
-  for (const item of p.LeadIn)
-    if (!item.Seconds) {
-      item.Seconds = 5;
-      timed = true;
-    }
-  return timed;
+  }
+  syncLast(p);
 }

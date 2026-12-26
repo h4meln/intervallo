@@ -70,7 +70,11 @@ func (app *App) listAssets() map[string]any {
 		}
 	}
 	for _, k := range cfg.Included {
-		add(k, "", nil, 0)
+		if d, ok := cfg.Designs[k]; ok {
+			add(k, "", &d, 0)
+		} else {
+			add(k, "", nil, 0)
+		}
 	}
 	for k := range cfg.Linked {
 		add(k, "", nil, 0)
@@ -153,6 +157,7 @@ func (app *App) assetsAPI(w http.ResponseWriter, r *http.Request, local bool) {
 	}
 	var in struct {
 		File, Key, Action, ID string
+		Design                *CardDesign
 		Template              Template
 		Output                SoundSettings
 	}
@@ -166,7 +171,7 @@ func (app *App) assetsAPI(w http.ResponseWriter, r *http.Request, local bool) {
 			return
 		}
 		o := in.Output
-		if o.Volume < 0 || o.Volume > 100 || len(o.Courtesy) > 200 || strings.ContainsRune(o.Courtesy, 0) || strings.TrimSpace(o.Courtesy) == "" || o.Device != "" && !slices.ContainsFunc(audioDevices(), func(d AudioDevice) bool { return o.Device == d.ID }) {
+		if o.Volume < 0 || o.Volume > 100 || len([]rune(o.Courtesy)) > 160 || strings.ContainsRune(o.Courtesy, 0) || strings.TrimSpace(o.Courtesy) == "" || o.Device != "" && !slices.ContainsFunc(audioDevices(), func(d AudioDevice) bool { return o.Device == d.ID }) {
 			reject(w, 400, errors.New("Controlla uscita, volume e messaggio."))
 			return
 		}
@@ -214,7 +219,7 @@ func (app *App) assetsAPI(w http.ResponseWriter, r *http.Request, local bool) {
 	var cfg Config
 	raw, _ := json.Marshal(app.config)
 	_ = json.Unmarshal(raw, &cfg)
-	if app.running() && uses(app.show(), in.File) {
+	if in.Action != "include" && app.running() && uses(app.show(), in.File) {
 		reject(w, 409, errors.New("Contenuto in uso in sala."))
 		return
 	}
@@ -226,6 +231,16 @@ func (app *App) assetsAPI(w http.ResponseWriter, r *http.Request, local bool) {
 		}
 		if !slices.Contains(cfg.Included, in.File) {
 			cfg.Included = append(cfg.Included, in.File)
+		}
+		if d := in.Design; d != nil && mediaKind(in.File) == "image" && strings.HasPrefix(in.File, "import/") {
+			if len(d.Title) > 256 || len(d.Subtitle) > 400 || len(d.Style)+len(d.Font)+len(d.Position)+len(d.Scale) > 128 {
+				reject(w, 400, errors.New("Cartello non valido."))
+				return
+			}
+			if cfg.Designs == nil {
+				cfg.Designs = map[string]CardDesign{}
+			}
+			cfg.Designs[in.File] = *d
 		}
 		delete(cfg.Hidden, in.File)
 	case "template":

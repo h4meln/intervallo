@@ -2,7 +2,7 @@
 
 Regia di proiezione per Windows x64. Il computer di sala riproduce il film con LibVLC e ospita le pagine usate dagli operatori sulla rete locale.
 
-La versione **0.11.2** è pronta per la [prova in sala](PROVA-IN-SALA.md). I [risultati del collaudo](COLLAUDO-0.11.md) distinguono i test su Windows dalle verifiche ancora da fare con l’impianto reale.
+**Versione 0.12.0** · Installa la stessa versione su tutti i PC di sala prima di usare le regole per singolo elemento. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
 
 ## Prima prova
 
@@ -17,23 +17,33 @@ Sul PC di proiezione si apre una finestra di Intervallo con un proprio profilo W
 
 In **Le proiezioni**, un archivio vuoto apre il primo passaggio. Con **Salva bozza** crei una scheda condivisa anche prima di scegliere il film. Qualunque operatore associato può riprendere la preparazione dal passaggio salvato. Il controllo finale rende la proiezione disponibile al telecomando.
 
-Nel repertorio trovi i cartelli pronti, tre modelli modificabili, una clip della sala e un conto alla rovescia da 1 a 60 secondi. Il conto alla rovescia è già incluso e il PC di sala prepara il taglio scelto anche offline. Come gli altri video segue la durata e la modalità di ripresa impostate nella scaletta.
+Apri **Libreria → Aggiungi contenuto** per collegare un’immagine o un video del PC, scegliere un file dalle cartelle della sala o caricarne uno da un altro dispositivo. Quando prepari una proiezione, la scelta di film, copertina e contenuti apre direttamente la libreria. La ricerca del film mostra i video e quella della copertina mostra le immagini. Puoi anche aggiungere file senza uscire dalla preparazione.
+
+In **Libreria → Repertorio** trovi i cartelli pronti, tre modelli modificabili, una clip della sala e un conto alla rovescia da 1 a 60 secondi. Il conto alla rovescia è già incluso e il PC di sala prepara il taglio scelto anche offline. Come gli altri video segue la durata e la modalità di ripresa impostate nella scaletta.
 
 Sul PC di proiezione **Collega da questo PC** apre la finestra di Windows e conserva un riferimento al file originale. Dal secondo PC puoi caricare un file locale o sceglierlo dalle cartelle autorizzate del server. Per un film di grandi dimensioni già presente sull’host o su un NAS, il collegamento alla cartella evita la copia. In **Trova la scena nel film**, passa sulla barra per vedere il fotogramma, fai clic per selezionarlo oppure premi **Metà esatta**. Con **Zoom 10 s** puoi affinare il punto a passi di un decimo di secondo. Fai clic sul tempo per inserire una posizione precisa o su **Prova gli ultimi 3 s** per ascoltare e vedere il passaggio. Conferma con **Usa questo punto**. I fotogrammi sono disponibili per i formati leggibili dal browser. Puoi sempre inserire il tempo con i campi ore, minuti e secondi.
 
-In **Prima del film** puoi aggiungere cartelli di benvenuto o clip. La prima parte inizia automaticamente dopo l’ultimo contenuto. **Prova lo stacco** comincia cinque secondi prima dell’intervallo. Puoi disegnare una variante con titolo e colori o scegliere immagini tue. Usa **Aggiungi contenuto** per inserire cartelli e video. Puoi sostituire ciascun elemento con il + sull’anteprima, rimuoverlo o spostarlo dalla maniglia con mouse, tocco o frecce della tastiera. La selezione del video compila la durata. Per l’ultimo contenuto della pausa scegli la ripresa automatica per impostare minuti e secondi, oppure quella manuale per mantenerlo in sala fino al comando **Riprendi film**. La verifica finale controlla file, leggibilità del film, posizione dello stacco e uscita video.
+In **Prima del film** e nella **Scaletta della pausa** usa **Aggiungi contenuto** per inserire un elemento, il + sull’anteprima per sostituirlo e la maniglia per spostarlo. Le impostazioni seguono l’elemento anche quando lo sposti nell’altra sezione o lo salvi in un modello.
+
+- **Automatico** fa avanzare la scaletta dopo la durata impostata. Per un video viene proposta la durata del file.
+- **Manuale** lascia il contenuto in sala fino al comando dell’operatore. L’**attesa minima** blocca il pulsante fino allo scadere. L’**attesa massima** fa avanzare la scaletta anche senza comando. Puoi attivarle indipendentemente. Entrambe decorrono dall’inizio dell’attesa. Per esempio, con un minimo di 30 secondi e un massimo di 2 minuti, puoi proseguire da 00:30 e la regia avanza da sola a 02:00.
+- Se il conto alla rovescia è manuale e senza ripetizione, viene eseguito una volta e poi rimane un cartello. Le attese partono da quel momento.
+- **Prova completa** abbrevia la scaletta e avanza automaticamente anche sui passaggi manuali. Per verificare le attese dell’intervallo usa **Prova lo stacco**, che inizia cinque secondi prima della pausa. Per il prefilm usa **Avvia** a sala vuota.
+
+Le scalette precedenti conservano la regola di ripresa sull’ultimo elemento. Gli altri contenuti rimangono a tempo finché non cambi la modalità.
 
 Nel **Telecomando** trovi pausa, continua, salti di dieci secondi, muto e volume. I salti brevi nella prima parte si fermano al limite dello stacco. In **Controlli avanzati** puoi scegliere un tempo preciso, decidere se mantenere l’intervallo oltre lo stacco, oscurare la sala, mostrare il cartello di cortesia o terminare la proiezione.
 
-## Funzioni della serie 0.11
+## Impostazioni di proiezione
 
 - In **Film e stacco** scegli **Programmato**, **Su comando** o **Nessuno**. Il prefilm è disponibile in tutte le modalità. Per rivedere una scena alla ripresa, disattiva **Riprendi dallo stesso punto** e seleziona un secondo tempo. Lo zero indica l’inizio. Se la ripresa supera lo stacco, controlla il salto prima di confermare. Quando anticipi una pausa programmata, il film riprende dalla posizione effettiva. Puoi annullare l’anticipo durante la pausa.
-- La ripresa manuale attende il telecomando, anche quando si perde la connessione. Per riprendere dopo un tempo massimo abilita il limite nella scaletta. Un countdown finale viene eseguito una volta e lascia il cartello di attesa, salvo ripetizione esplicita.
 - Scegli audio e sottotitoli durante la preparazione. In **Postazione** imposta l’uscita, il volume del lettore e il testo di cortesia. Il test audio emette un breve segnale. La verifica campiona i punti del film, controlla le immagini e le clip e propone la copia locale dei contenuti di rete. Una verifica a campione non garantisce l’integrità di tutto il film.
 - **Salva in archivio** permette di preparare un altro spettacolo durante la diretta. **Salva e seleziona** aggiorna anche la sala ferma. Per riusare i contenuti, salva la scaletta come modello oppure scegli dalla **Libreria**. Rimuovere una voce dalla libreria conserva l’originale. Le anteprime e le importazioni sono limitate in diretta.
 - **Prova completa** abbrevia la scaletta in memoria e si conclude automaticamente. La destinazione è quella indicata prima della conferma. La prova sullo schermo principale si apre in finestra. Per provare il vero stacco senza accelerare la pausa usa **Prova lo stacco**.
 
 ### Continuità
+
+In **Postazione → Schermo di cortesia** puoi leggere un’anteprima del messaggio mentre scrivi. Premi **Salva** prima di avviare lo spettacolo. Il comando **Oscura** copre lo schermo con nero RGB (0, 0, 0). La luminosità del nero in sala dipende anche dal proiettore.
 
 Usa **F8** per la pausa, **F9** per continuare e **F10** per oscurare dalla finestra di proiezione o dalla regia locale. In caso di errore gestito il lettore mantiene la finestra, silenzia il suono e mostra il nero o il testo configurato. Per uscire dalla protezione verifica il tempo e conferma **Torna al film**. Chiudendo la finestra di proiezione o terminando l’intero processo il desktop può diventare visibile.
 
@@ -51,8 +61,8 @@ Nel telecomando del coordinatore trovi gli avvisi delle altre sale sotto il nome
 
 **Avvia** deve raggiungere la sala entro 15 secondi. Dopo l’accettazione, la verifica può richiedere fino a 35 secondi. L’avvio viene annullato se cambiano progetto, stato della sala o destinazione durante la verifica.
 
-1. Usa un PC Windows per sala. Scegline uno come coordinatore e riservagli un indirizzo nella rete privata. Nella pagina **Le mie sale → Gestisci le associazioni** genera un invito per la sola visualizzazione o anche per i comandi.
-2. Sul PC invitato inserisci indirizzo e codice e conferma l’associazione. Trasferisci il codice con un canale fidato. È monouso e dura cinque minuti. Per rimuovere una sala vai in **Gestisci le associazioni → Autorizzazioni delle sale** sul coordinatore e scegli **Revoca**. Scollegala anche dalla postazione prima di creare una nuova associazione.
+1. Avvia Intervallo su un PC Windows per sala. Assegna a ciascuno un nome diverso in **Personalizza**. Scegli un PC come coordinatore e riservagli un indirizzo nella rete privata. Apri **Le mie sale → Aggiungi sala → Invita una sala**. Per controllare la sala scegli **Visualizzare e comandare** prima di generare l’invito.
+2. Sul PC invitato apri **Le mie sale → Aggiungi sala → Ho un codice**, inserisci indirizzo e codice e conferma l’associazione. Trasferisci il codice con un canale fidato. È monouso e dura cinque minuti. Per rimuovere una sala vai in **Gestisci le associazioni → Autorizzazioni delle sale** sul coordinatore e scegli **Revoca**. Scollegala anche dalla postazione prima di creare una nuova associazione.
 3. Sul telefono usa l’indirizzo HTTPS del coordinatore sulla porta 18766, pagina `/sale`. Il certificato è locale e autofirmato. Verifica l’impronta SHA-256 visualizzata dal PC prima di considerarlo attendibile. Non esporre le porte su Internet. L’accesso HTTP tradizionale sulla porta 18765 resta destinato alla singola sala su rete privata fidata. Il browser mantiene separata l’associazione HTTPS.
 4. I file restano sui PC di proiezione. Se il coordinatore si spegne, usa i telecomandi locali. Gli avvisi sonori opzionali funzionano con la pagina aperta. Al riavvio le sale restano sospese fino al primo stato aggiornato. Mantieni sincronizzati gli orologi dei PC per la scadenza dei comandi.
 
@@ -83,6 +93,8 @@ python checks/regia_window.py
 python checks/upgrade.py
 python checks/projection.py
 python checks/projection.py --recovery-only
+python checks/projection.py --protection-only
+python checks/projection.py --steps-only
 python checks/rooms.py
 node checks/studio-ui.mjs
 ```

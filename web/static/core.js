@@ -1,3 +1,4 @@
+import { manualStep, stepLabel, playsOnce } from "./plan.js";
 import { picture } from "./branding.js";
 import { enhanceSelects } from "./select.js";
 
@@ -351,16 +352,16 @@ export const timedBreak = (p) => !["none", "manual"].includes(p.BreakMode);
 export function intervalDuration(p) {
   if (p.BreakMode === "none") return 0;
   return p.Sequence
-    ? p.Sequence.reduce(
-        (sum, s, i) =>
+    ? p.Sequence.reduce((sum, s, i) => {
+        const last = i === p.Sequence.length - 1;
+        return (
           sum +
-          (p.AutoResume || i < p.Sequence.length - 1
-            ? s.Seconds
-            : !p.RepeatFinal && s.File?.startsWith("studio/Conto alla rovescia")
-              ? s.NaturalSeconds || s.Seconds
-              : 0),
-        0,
-      )
+          (manualStep(p, s, last)
+            ? (s.MinWait || 0) +
+              (playsOnce(p, s, last) ? s.NaturalSeconds || s.Seconds : 0)
+            : s.Seconds)
+        );
+      }, 0)
     : p.OpeningSeconds + p.LoopSeconds + p.ResumeSeconds;
 }
 export function runList(p, phase = "", index = -1, handle) {
@@ -413,11 +414,7 @@ export function runList(p, phase = "", index = -1, handle) {
           ? "Video in loop"
           : "Cartello",
       baseName(s.File),
-      i === p.Sequence.length - 1 && !p.AutoResume
-        ? p.MaxWait
-          ? "Max " + duration(p.MaxWait)
-          : "Al comando"
-        : duration(s.Seconds),
+      stepLabel(p, s, i === p.Sequence.length - 1, duration),
     ]);
     steps.splice(1, 3, ...rows);
     if (phase === "segment" || phase === "holding") phase = "item-" + index;
@@ -432,7 +429,7 @@ export function runList(p, phase = "", index = -1, handle) {
     s.Kind === "video" ? "film" : "image",
     s.Kind === "video" ? "Video prima del film" : "Cartello prima del film",
     baseName(s.File),
-    duration(s.Seconds),
+    stepLabel(p, s, false, duration),
   ]);
   if (phase === "lead") phase = "lead-" + index;
   return (

@@ -13,27 +13,80 @@ import {
   action,
 } from "./core.js";
 import { pickFile } from "./media.js";
+import { addSource } from "./asset-source.js";
+import { stepLabel } from "./plan.js";
 const filters =
   '<div class="asset-filter"><label>Cerca nella libreria<span class="asset-search">' +
   icon("search") +
   '<input type="search" id="asset-search" placeholder="Nome del file o del modello"></span></label><label>Tipo<select id="type"><option value="">Tutti i contenuti</option><option value="image">Immagini</option><option value="video">Video</option><option value="design">Cartelli modificabili</option><option value="template">Modelli</option><option value="missing">Da ricollegare</option></select></label></div><div id="asset-count" role="status"></div><div id="shelf"></div>';
-export async function chooseAsset() {
-  const d = modal("Libreria della sala", filters);
-  $("#type option[value=template]").remove();
-  let selected;
-  await populate((x) => {
-    selected = x;
-    d.close();
-  });
-  if (d.open)
-    await new Promise((r) => d.addEventListener("close", r, { once: true }));
-  return selected;
+function sourceButtons(kind, current) {
+  return `<div class="asset-toolbar">
+  <button type="button" class="button primary" id="new-asset">${icon("plus")}${kind ? "Aggiungi file" : "Aggiungi contenuto"}</button>
+  <button type="button" class="button" data-source="stock">${icon("archive")}Repertorio</button>
+  ${current?.Design ? '<button type="button" class="button" id="edit-design">' + icon("edit") + "Modifica cartello</button>" : ""}
+ </div>`;
 }
-async function populate(choose) {
-  const data = await api("assets");
+export async function chooseAsset(options = {}) {
+  const { kind, title = "Scegli dalla libreria", current } = options;
+  const d = modal(title, sourceButtons(kind, current) + filters);
+  $("#type option[value=template]").remove();
+  if (kind) {
+    $("#type").closest("label").remove();
+    $(".asset-filter").classList.add("fixed-kind");
+  }
+  let selected, source;
+  const closed = new Promise((resolve) =>
+    d.addEventListener("close", resolve, { once: true }),
+  );
+  const start = (key) => {
+    source = key;
+    d.close();
+  };
+  $("#new-asset").onclick = () => start(kind || "new");
+  $("[data-source=stock]").onclick = () => start("stock");
+  if ($("#edit-design")) $("#edit-design").onclick = () => start("design");
   const shelf = $("#shelf");
+  shelf.textContent = "Apertura libreria…";
+  populate(
+    (asset) => {
+      selected = asset;
+      d.close();
+    },
+    kind,
+    title,
+  ).catch((e) => {
+    if (shelf.isConnected) shelf.textContent = e.message;
+  });
+  await closed;
+  for (const v of shelf.querySelectorAll("video")) v.pause();
+  if (!source) return selected;
+  const result = await addSource({
+    ...options,
+    source: source === "new" ? undefined : source,
+  });
+  return result || chooseAsset(options);
+}
+export async function chooseProjectFile(kind, title) {
+  const a = await chooseAsset({
+    kind,
+    title,
+    room: document.querySelector("[data-room]")?.textContent,
+  });
+  return (
+    a && {
+      Path: a.File,
+      Name: baseName(a.File),
+      Kind: a.Kind,
+      Design: a.Design,
+    }
+  );
+}
+async function populate(choose, kind, title) {
+  const shelf = $("#shelf");
+  const data = await api("assets");
+  if (!shelf.isConnected || (choose && !$("#dialog").open)) return;
   function draw() {
-    const type = $("#type").value,
+    const type = kind || $("#type").value,
       q = $("#asset-search").value.toLowerCase().trim();
     for (const clip of shelf.querySelectorAll("video")) clip.pause();
     shelf.replaceChildren();
@@ -60,7 +113,7 @@ async function populate(choose) {
           <h3>${esc(t.Name)}</h3>
           <small>${steps.length} ${steps.length === 1 ? "contenuto" : "contenuti"} · ${description}</small>
         </div><ol class="model-steps" tabindex="0" aria-label="Contenuti del modello">
-        ${steps.map((x, i) => `<li>${icon(x.Kind === "video" ? "film" : "image")}${fileName(baseName(x.File))}<span>${i === steps.length - 1 && !t.AutoResume && t.Sequence?.length ? "Al comando" : duration(x.Seconds)}</span></li>`).join("")}
+        ${steps.map((x, i) => `<li>${icon(x.Kind === "video" ? "film" : "image")}${fileName(baseName(x.File))}<span>${stepLabel(t, x, i === steps.length - 1 && !!t.Sequence?.length, duration)}</span></li>`).join("")}
         </ol><div class="actions"><button class="button subtle">${icon("trash")} Rimuovi modello</button></div>`;
         const b = card.querySelector("button");
         b.onclick = () =>
@@ -92,6 +145,7 @@ async function populate(choose) {
         continue;
       const card = document.createElement("article");
       card.className = "panel asset";
+      card.dataset.file = a.File;
       const name = baseName(a.File);
       card.classList.toggle("missing", !a.Available);
       card.innerHTML = `<div class="sample"></div>
@@ -187,10 +241,23 @@ async function populate(choose) {
         return b;
       }
       if (choose) {
-        const select = add("Usa nella scaletta", "plus", () => choose(a));
+        const select = add(
+          kind ? "Scegli" : "Usa nella scaletta",
+          "check",
+          () => choose(a),
+        );
         select.disabled = !a.Available;
         select.className = "button primary";
       } else {
+        if (a.Design)
+          add("Crea variante", "edit", async () => {
+            const made = await addSource({
+              source: "design",
+              current: a,
+              room: document.querySelector("[data-room]")?.textContent,
+            });
+            if (made) await reveal(made);
+          });
         const deps = a.Used?.length
           ? "Usato da " + a.Used.join(", ") + ". "
           : "";
@@ -238,26 +305,47 @@ async function populate(choose) {
       shelf.innerHTML = `<div class="panel empty-shelf"><span class="tile-icon">${icon("search")}</span><div><h3>Nessun contenuto trovato</h3><p>Prova con un altro nome o cambia il filtro.</p></div><button class="button">${icon("reset")}Azzera filtri</button></div>`;
       shelf.querySelector("button").onclick = () => {
         $("#asset-search").value = "";
-        $("#type").value = "";
-        $("#type").dispatchEvent(new Event("change", { bubbles: true }));
+        if (!kind) {
+          $("#type").value = "";
+          $("#type").dispatchEvent(new Event("change", { bubbles: true }));
+        } else draw();
         $("#asset-search").focus();
       };
     }
   }
-  $("#asset-search").oninput = $("#type").onchange = draw;
+  $("#asset-search").oninput = draw;
+  if (!kind) $("#type").onchange = draw;
   draw();
 }
+async function reveal(asset) {
+  $("#type").value = "";
+  $("#type").dispatchEvent(new Event("change", { bubbles: true }));
+  $("#asset-search").value = "";
+  await populate();
+  const card = [...$("#shelf").children].find(
+    (c) => c.dataset.file === asset.File,
+  );
+  if (card) {
+    card.classList.add("recent-asset");
+    card.scrollIntoView({ block: "nearest" });
+  }
+  notice(
+    "Disponibile in libreria · " +
+      (asset.Design?.Title || baseName(asset.File)),
+  );
+}
 if (document.body.dataset.view === "assets")
-  boot(async () => {
+  boot(async (data) => {
     $("#collection").innerHTML = filters;
-    for (const b of document.querySelectorAll("[data-add]"))
+    $(".page-head .actions").innerHTML = sourceButtons();
+    for (const b of document.querySelectorAll(".asset-toolbar button"))
       b.onclick = () =>
         action(b, async () => {
-          const f = await pickFile(b.dataset.add, "Aggiungi alla libreria");
-          if (f) {
-            await api("assets", { Action: "include", File: f.Path });
-            await populate();
-          }
+          const asset = await addSource({
+            room: data.appearance.Room,
+            source: b.dataset.source,
+          });
+          if (asset) await reveal(asset);
         });
     await populate();
   });

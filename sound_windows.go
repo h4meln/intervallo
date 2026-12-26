@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
-	"syscall"
 	"unsafe"
 )
 
@@ -24,12 +23,13 @@ type AudioDevice struct{ ID, Name string }
 func (s *Screen) alive() bool { ok, _, _ := user32.NewProc("IsWindow").Call(s.window); return ok != 0 }
 func (p *Player) cover(card bool) {
 	s := p.screen
-	user32.NewProc("SetWindowPos").Call(s.overlay, 0, 0, 0, 0, 0, 0x53)
+	message := ""
 	if card {
-		user32.NewProc("SetWindowPos").Call(s.card, 0, 0, 0, 0, 0, 0x53)
-	} else {
-		user32.NewProc("ShowWindow").Call(s.card, 0)
+		message = p.sound.Courtesy
 	}
+	user32.NewProc("SetWindowTextW").Call(s.overlay, uintptr(unsafe.Pointer(wide(message))))
+	user32.NewProc("SetWindowPos").Call(s.overlay, 0, 0, 0, 0, 0, 0x53)
+	user32.NewProc("RedrawWindow").Call(s.overlay, 0, 0, 0x101) // invalidate and repaint synchronously
 	if !s.shown {
 		s.shown = true
 		s.bringForward()
@@ -42,7 +42,6 @@ func (p *Player) cover(card bool) {
 func (p *Player) setup(show Project, sound SoundSettings) {
 	p.project = show
 	p.sound = sound
-	user32.NewProc("SetWindowTextW").Call(p.screen.card, uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr(sound.Courtesy))))
 	for _, v := range p.players {
 		p.route(v)
 	}

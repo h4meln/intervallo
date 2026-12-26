@@ -147,14 +147,14 @@ func durationMS(path string) (int, error) {
 }
 
 type Screen struct {
-	overlay, card uintptr
-	keys          chan string
-	shown         bool
-	onSecondary   bool
-	window        uintptr
-	surfaces      [2]uintptr
-	thread        uintptr
-	done          chan struct{}
+	overlay     uintptr
+	keys        chan string
+	shown       bool
+	onSecondary bool
+	window      uintptr
+	surfaces    [2]uintptr
+	thread      uintptr
+	done        chan struct{}
 }
 
 func openScreen(display Display, rehearsal bool) (*Screen, error) {
@@ -199,15 +199,11 @@ func openScreen(display Display, rehearsal bool) (*Screen, error) {
 			}
 			s.surfaces[i] = hwnd
 		}
-		s.overlay, _, _ = create.Call(0, uintptr(unsafe.Pointer(class)), 0, 0x40000000|clipSiblings|black, 0, 0, width, height, s.window, 0, 0, 0)
-		s.card, _, _ = create.Call(0, uintptr(unsafe.Pointer(class)), 0, 0x40000000|clipSiblings|1|0x200|0x80, width/12, height*2/5, width*5/6, height/5, s.window, 0, 0, 0)
-		if s.overlay == 0 || s.card == 0 {
+		s.overlay = protectionWindow(s.window, width, height)
+		if s.overlay == 0 {
 			ready <- errors.New("Protezione schermo non disponibile.")
 			return
 		}
-		font, _, _ := syscall.NewLazyDLL("gdi32.dll").NewProc("CreateFontW").Call(height/22, 0, 0, 0, 500, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr("Segoe UI"))))
-		defer syscall.NewLazyDLL("gdi32.dll").NewProc("DeleteObject").Call(font)
-		user32.NewProc("SendMessageW").Call(s.card, 0x30, font, 0)
 		ready <- nil
 		var msg [64]byte
 		var pin runtime.Pinner
@@ -245,7 +241,6 @@ func openScreen(display Display, rehearsal bool) (*Screen, error) {
 
 func (s *Screen) reveal(index int) {
 	user32.NewProc("SetWindowPos").Call(s.surfaces[index], 0, 0, 0, 0, 0, 0x0013)
-	user32.NewProc("ShowWindow").Call(s.card, 0)
 	user32.NewProc("ShowWindow").Call(s.overlay, 0)
 	if !s.shown {
 		s.shown = true

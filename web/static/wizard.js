@@ -23,7 +23,7 @@ import {
 } from "./core.js";
 import { picture } from "./branding.js";
 import { findScene } from "./preview.js";
-import { pickFile } from "./media.js";
+import { chooseProjectFile } from "./assets.js";
 import { intervalPage } from "./sequence-editor.js";
 import { timeFields } from "./controls.js";
 import { intervalDuration } from "./core.js";
@@ -35,7 +35,9 @@ function persist() {
   const summary = $("#minimum-time");
   if (summary)
     summary.textContent =
-      "Tempo programmato · " + duration(intervalDuration(project));
+      (project.Sequence?.some((s) => s.Advance === "manual")
+        ? "Durata minima · "
+        : "Durata · ") + duration(intervalDuration(project));
   const status = $(".draft-status");
   if (status) status.textContent = "Modifiche su questo dispositivo";
 }
@@ -112,7 +114,7 @@ async function filmPage() {
   }
   $("#choose-cover").onclick = (e) =>
     action(e.currentTarget, async () => {
-      const file = await pickFile(
+      const file = await chooseProjectFile(
         "image",
         "Scegli la copertina della proiezione",
       );
@@ -207,7 +209,7 @@ async function filmPage() {
     });
   $("#pick-film").onclick = (e) =>
     action(e.currentTarget, async () => {
-      const entry = await pickFile("video", "Scegli il film");
+      const entry = await chooseProjectFile("video", "Scegli il film");
       if (!entry) return;
       const previous = project.Film;
       project.Film = entry.Path;
@@ -331,7 +333,7 @@ async function reviewPage(data) {
           action(b, async () => {
             const entry = i.Network
               ? await api("assets", { Action: "copy", File: i.File })
-              : await pickFile(
+              : await chooseProjectFile(
                   i.File.match(/\.(png|jpe?g|bmp|webp)$/i) ? "image" : "video",
                   "Sostituisci contenuto",
                 );

@@ -7,7 +7,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -236,22 +235,13 @@ func (app *App) inBreak() bool {
 }
 func (p Project) programmed() bool { return p.BreakMode == "" || p.BreakMode == "programmed" }
 func (p Project) finalCountdown() bool {
-	return !p.AutoResume && !p.RepeatFinal && len(p.Sequence) > 0 && strings.HasPrefix(p.Sequence[len(p.Sequence)-1].File, "studio/Conto alla rovescia ")
+	return len(p.Sequence) > 0 && p.item(false, len(p.Sequence)-1).once()
 }
 func (p Project) resume() int {
 	if p.ResumeAtMS != nil {
 		return *p.ResumeAtMS
 	}
 	return p.cutMS()
-}
-func (app *App) hold() {
-	app.since = time.Now()
-	app.state.Phase = "holding"
-	app.state.Remaining = app.show().MaxWait
-	app.deadline = time.Time{}
-	if app.state.Remaining > 0 {
-		app.deadline = time.Now().Add(time.Duration(app.state.Remaining) * time.Second)
-	}
 }
 func (app *App) firstStart() int {
 	if app.full && app.show().programmed() {
@@ -292,6 +282,8 @@ func rehearsal(p Project, duration int) Project {
 				}
 			}
 			list[i].Seconds = n
+			list[i].Advance = "auto"
+			list[i].MinWait, list[i].MaxWait = 0, 0
 		}
 	}
 	return p
@@ -401,19 +393,22 @@ func (app *App) restore(s PlaybackSession) error {
 		err = app.enter(s.State.Phase, p.Film, s.PositionMS, 0)
 	case "segment", "holding", "lead":
 		i := s.State.SegmentIndex
-		if s.State.Phase == "lead" {
-			if p.LeadIn[i].Kind == "video" {
-				app.itemStart = s.ItemMS
-			}
-			err = app.leadIn(i)
-		} else if s.State.Phase == "holding" && p.finalCountdown() {
-			err = app.showSegment(len(p.Sequence))
+		lead := s.State.Phase == "lead"
+		item := p.item(lead, i)
+		if s.State.Still || s.State.Phase == "holding" && item.once() {
+			err = app.waitAfterCountdown(s.State.Phase, i, item, s.State.Position)
 		} else {
-			if p.Sequence[i].Kind == "video" {
+			if item.Kind == "video" {
 				app.itemStart = s.ItemMS
 			}
-			err = app.showSegment(i)
+			if lead {
+				err = app.leadIn(i)
+			} else {
+				err = app.showSegment(i)
+			}
 		}
+		// Older checkpoints did not persist the per-item wait flags.
+		s.State.Manual, s.State.Still, s.State.Once = app.state.Manual, app.state.Still, app.state.Once
 	case "opening":
 		err = app.advance("opening", p.Opening, s.State.Remaining)
 	case "loop":

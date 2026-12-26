@@ -15,12 +15,22 @@ export function roomInfo(v) {
       s.Error ? "Errore di proiezione" : "Schermo protetto",
       s.Error || "Controlla la sala",
     ];
-  if (s.Phase === "holding" || (s.Phase === "closing" && !s.Remaining))
+  if (s.Manual && s.Minimum > 0)
+    return [4, "clock", "Attesa minima", "Comando tra " + duration(s.Minimum)];
+  if (
+    s.Manual ||
+    s.Phase === "holding" ||
+    (s.Phase === "closing" && !s.Remaining)
+  )
     return [
       1,
       "play",
       "Attesa operatore",
-      v.Control ? "Puoi riprendere il film" : "In attesa della ripresa",
+      v.Control
+        ? s.Phase === "lead" || s.Phase === "segment"
+          ? "Puoi avanzare nella scaletta"
+          : "Puoi riprendere il film"
+        : "In attesa di un comando",
     ];
   if (d.UntilCut > 0 && !s.Paused)
     return [
@@ -69,9 +79,12 @@ export function roomEvent(view) {
     kind,
     message,
     detail,
-    key: [kind, d.SessionID || d.Interrupted?.SessionID || "", d.RoomID].join(
-      "/",
-    ),
+    key: [
+      kind,
+      d.SessionID || d.Interrupted?.SessionID || "",
+      d.RoomID,
+      ...(kind === "waiting" ? [d.state.Phase, d.state.SegmentIndex] : []),
+    ].join("/"),
   };
 }
 
