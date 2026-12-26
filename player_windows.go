@@ -147,16 +147,18 @@ func durationMS(path string) (int, error) {
 }
 
 type Screen struct {
-	shown       bool
-	onSecondary bool
-	window      uintptr
-	surfaces    [2]uintptr
-	thread      uintptr
-	done        chan struct{}
+	overlay, card uintptr
+	keys          chan string
+	shown         bool
+	onSecondary   bool
+	window        uintptr
+	surfaces      [2]uintptr
+	thread        uintptr
+	done          chan struct{}
 }
 
 func openScreen(display Display, rehearsal bool) (*Screen, error) {
-	s := &Screen{done: make(chan struct{}), onSecondary: !display.Primary}
+	s := &Screen{keys: make(chan string, 4), done: make(chan struct{}), onSecondary: !display.Primary}
 	ready := make(chan error, 1)
 	go func() {
 		runtime.LockOSThread()
@@ -197,6 +199,15 @@ func openScreen(display Display, rehearsal bool) (*Screen, error) {
 			}
 			s.surfaces[i] = hwnd
 		}
+		s.overlay, _, _ = create.Call(0, uintptr(unsafe.Pointer(class)), 0, 0x40000000|clipSiblings|black, 0, 0, width, height, s.window, 0, 0, 0)
+		s.card, _, _ = create.Call(0, uintptr(unsafe.Pointer(class)), 0, 0x40000000|clipSiblings|1|0x200|0x80, width/12, height*2/5, width*5/6, height/5, s.window, 0, 0, 0)
+		if s.overlay == 0 || s.card == 0 {
+			ready <- errors.New("Protezione schermo non disponibile.")
+			return
+		}
+		font, _, _ := syscall.NewLazyDLL("gdi32.dll").NewProc("CreateFontW").Call(height/22, 0, 0, 0, 500, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(syscall.StringToUTF16Ptr("Segoe UI"))))
+		defer syscall.NewLazyDLL("gdi32.dll").NewProc("DeleteObject").Call(font)
+		user32.NewProc("SendMessageW").Call(s.card, 0x30, font, 0)
 		ready <- nil
 		var msg [64]byte
 		var pin runtime.Pinner
@@ -207,6 +218,19 @@ func openScreen(display Display, rehearsal bool) (*Screen, error) {
 			value, _, _ := user32.NewProc("GetMessageW").Call(arg, 0, 0, 0)
 			if int32(value) <= 0 {
 				break
+			}
+			if *(*uint32)(unsafe.Pointer(&msg[8])) == 0x100 {
+				key := *(*uint32)(unsafe.Pointer(&msg[16]))
+				cmd := map[uint32]string{0x77: "pause", 0x78: "play", 0x79: "black"}[key]
+				if cmd != "" {
+					if msg[27]&64 == 0 {
+						select {
+						case s.keys <- cmd:
+						default:
+						}
+					}
+					continue
+				}
 			}
 			user32.NewProc("TranslateMessage").Call(arg)
 			user32.NewProc("DispatchMessageW").Call(arg)
@@ -221,6 +245,8 @@ func openScreen(display Display, rehearsal bool) (*Screen, error) {
 
 func (s *Screen) reveal(index int) {
 	user32.NewProc("SetWindowPos").Call(s.surfaces[index], 0, 0, 0, 0, 0, 0x0013)
+	user32.NewProc("ShowWindow").Call(s.card, 0)
+	user32.NewProc("ShowWindow").Call(s.overlay, 0)
 	if !s.shown {
 		s.shown = true
 		s.bringForward()
@@ -246,6 +272,10 @@ func (s *Screen) close() {
 }
 
 type Player struct {
+	film    bool
+	project Project
+	sound   SoundSettings
+	warning string
 	engine  *Engine
 	screen  *Screen
 	players [2]uintptr
@@ -302,6 +332,12 @@ func (p *Player) play(path string, start int, repeat bool) error {
 		return errors.New("LibVLC non riesce ad aprire il file.")
 	}
 	defer e.call("media_release", media)
+	if p.film && p.project.AudioTrack != nil {
+		e.option(media, fmt.Sprintf(":audio-track-id=%d", *p.project.AudioTrack))
+	}
+	if p.film && p.project.Subtitle != nil {
+		e.option(media, fmt.Sprintf(":sub-track-id=%d", *p.project.Subtitle))
+	}
 	if start > 0 {
 		e.option(media, fmt.Sprintf(":start-time=%.3f", float64(start)/1000))
 	}
@@ -309,6 +345,8 @@ func (p *Player) play(path string, start int, repeat bool) error {
 		e.option(media, ":input-repeat=65535")
 	}
 	e.call("media_player_set_media", player, media)
+	p.route(player)
+	e.call("audio_set_mute", player, 1)
 	if int32(e.call("media_player_play", player)) != 0 {
 		return errors.New("LibVLC non riesce ad avviare il file.")
 	}
@@ -332,12 +370,15 @@ func (p *Player) play(path string, start int, repeat bool) error {
 					visibleSince = time.Now()
 				}
 				if time.Since(visibleSince) >= 120*time.Millisecond && (start == 0 || position >= int64(start)) {
+					if err := p.tracks(player); err != nil {
+						return err
+					}
 					p.screen.reveal(next)
-					e.call("audio_set_mute", player, 0)
 					if p.active >= 0 {
 						e.call("media_player_stop", p.players[p.active])
 					}
 					p.active = next
+					p.applySound()
 					return nil
 				}
 			}
@@ -395,6 +436,7 @@ func (app *App) filmTransport(command string) error {
 		}
 		p.engine.call("media_player_set_pause", player, flag)
 		app.state.Paused = pause
+		app.positionMS = play.TimeMS
 		app.state.Position = play.Time
 		return nil
 	}
@@ -402,8 +444,8 @@ func (app *App) filmTransport(command string) error {
 		return errors.New("Questo file non consente lo spostamento.")
 	}
 	end := play.LengthMS - 1
-	if app.state.Phase == "first" {
-		end = min(end, app.config.Project.cutMS()-1)
+	if app.state.Phase == "first" && app.show().programmed() {
+		end = min(end, app.show().cutMS()-1)
 	}
 	delta := 10000
 	if command == "back10" {
@@ -411,6 +453,7 @@ func (app *App) filmTransport(command string) error {
 	}
 	target := max(0, min(end, play.TimeMS+delta))
 	p.engine.call("media_player_set_time", player, uintptr(target))
+	app.positionMS = target
 	app.state.Position = target / 1000
 	return nil
 }

@@ -1,11 +1,17 @@
 import {
   $,
+  all,
+  modal,
+  commandFor,
+  esc,
+  cutMS,
+  timedBreak,
+  precise,
   boot,
   api,
   active,
   phases,
   duration,
-  watch,
   runList,
   confirmAction,
   notice,
@@ -14,7 +20,113 @@ import {
   icon,
 } from "./core.js";
 
+import { liveAlerts } from "./room-alerts.js";
 import { picture } from "./branding.js";
+import { pickFile } from "./media.js";
+const room = new URLSearchParams(location.search).get("room");
+let alerts;
+const compact = matchMedia("(max-width:760px)");
+function dockMenu() {
+  const menu = $("#menu");
+  const parent =
+    compact.matches && document.body.classList.contains("in-show")
+      ? $("#room-strip")
+      : $(".topbar");
+  if (menu.parentElement !== parent) parent.prepend(menu);
+}
+let offline = false,
+  readOnly = false,
+  last = 0,
+  request = 0;
+function connection(lost = false) {
+  offline = lost;
+  $("#room-strip").classList.toggle("lost", lost);
+  $("#freshness").textContent =
+    (lost
+      ? "Comandi sospesi · "
+      : readOnly
+        ? "Sola lettura · "
+        : "Collegata · ") +
+    (last ? new Date(last).toLocaleTimeString("it-IT") : "In attesa");
+  for (const b of all("[data-command],#sound-bar input"))
+    b.disabled = busy || offline || readOnly;
+}
+async function refresh() {
+  const n = ++request;
+  try {
+    let data;
+    if (room) {
+      const r = await api("rooms", undefined, {
+        signal: AbortSignal.timeout(3600),
+      });
+      if (n !== request) return;
+      alerts?.render(r);
+      const v = r.rooms.find((x) => x.Data.RoomID === room);
+      if (!v) throw new Error("Sala non associata.");
+      readOnly = !v.Control;
+      document
+        .querySelectorAll("[data-room]")
+        .forEach((node) => (node.textContent = v.Data.appearance.Room));
+      document.querySelectorAll("[data-room-icon]").forEach((node) => {
+        const src =
+          "/static/sale/" +
+          encodeURIComponent(v.Data.appearance.RoomIcon || "classica") +
+          ".png";
+        if (node.getAttribute("src") !== src) node.src = src;
+      });
+      if (!v.Online) {
+        last = v.Last;
+        $("#room-name").textContent = v.Data.appearance.Room;
+        connection(true);
+        return;
+      }
+      data = {
+        ...v.Data,
+        live: v.Data,
+        revision: v.Data.Revision,
+        interrupted: v.Data.Interrupted,
+      };
+    } else data = await api("status");
+    if (n !== request) return;
+
+    last = Date.now();
+    paint(data);
+    connection();
+  } catch (e) {
+    if (n === request) {
+      connection(true);
+      if (room) alerts?.lost();
+      if (!latest) notice(e.message, true);
+    }
+  }
+}
+function point(ms) {
+  return new Promise((resolve) => {
+    const d = modal(
+      "Scegli un punto",
+      '<label>Tempo nel film<input id="exact" inputmode="decimal" placeholder="01:12:34,000"></label><small>Ore, minuti e secondi oppure secondi totali</small><div class="actions"><button id="point-ok" class="button primary">' +
+        icon("target") +
+        "Usa punto</button></div>",
+    );
+    const input = $("#exact");
+    input.value = precise(ms);
+    input.oninput = () => input.setCustomValidity("");
+    let target = null;
+    $("#point-ok").onclick = () => {
+      const v = input.value.trim().replace(",", ".");
+      if (!/^(?:\d+:){0,2}\d+(?:\.\d{1,3})?$/.test(v)) {
+        input.setCustomValidity("Inserisci un tempo valido.");
+        input.reportValidity();
+        return;
+      }
+      target = Math.round(
+        v.split(":").reduce((n, x) => n * 60 + Number(x), 0) * 1000,
+      );
+      d.close();
+    };
+    d.addEventListener("close", () => resolve(target), { once: true });
+  });
+}
 let latest,
   busy = false,
   previous = "",
@@ -54,6 +166,19 @@ function controlButton(host, command, label, style, p, s) {
   b.className = "button " + style;
   const glyph = {
     start: "play",
+    full: "list",
+    recover: "play",
+    restart: "reset",
+    point: "target",
+    return: "play",
+    black: "shield",
+    courtesy: "image",
+    undo: "reset",
+    seek: "target",
+    mute: latest.live.Sound.Mute ? "mute" : "volume",
+    volume: "volume",
+    relink: "folder",
+    "discard-recovery": "trash",
     test: "test",
     break: "break",
     closing: "next",
@@ -77,12 +202,164 @@ function controlButton(host, command, label, style, p, s) {
   b.disabled = busy;
   b.dataset.command = command;
   b.onclick = async () => {
-    if (busy) return;
+    if (busy || offline || readOnly) return;
+    const l = latest.live,
+      saved = latest.interrupted;
+    const title = l.appearance.Room + " · " + (saved?.Project.Name || p.Name);
+    const extra = saved ? { RecoveryID: saved.SessionID } : {};
+    let cmd = command;
+    if (
+      cmd === "break" &&
+      !(await confirmAction(
+        p.BreakMode === "manual"
+          ? "Iniziare l’intervallo?"
+          : "Anticipare l’intervallo?",
+        title + " · Il film riprenderà dal punto in cui lo fermi.",
+        "Inizia intervallo",
+        "break",
+      ))
+    )
+      return;
+    if (cmd === "full") {
+      const sum = (xs = []) =>
+        xs.reduce(
+          (a, x) =>
+            a +
+            (x.Kind === "video"
+              ? Math.min(x.Seconds || 3, x.NaturalSeconds || 3, 3)
+              : 2),
+          0,
+        );
+      const seconds =
+        sum(p.LeadIn || []) +
+        10 +
+        (p.BreakMode === "none"
+          ? 0
+          : p.Sequence
+            ? sum(p.Sequence)
+            : 4 + (p.Loop ? 3 : 0));
+      if (
+        !(await confirmAction(
+          "Prova completa",
+          title +
+            " · Circa " +
+            duration(seconds) +
+            " su " +
+            (l.Destination || "schermo di sala") +
+            ". Ogni contenuto sarà abbreviato e il film si fermerà da solo.",
+          "Avvia prova",
+          "test",
+        ))
+      )
+        return;
+    }
+    if (
+      cmd === "discard-recovery" &&
+      !(await confirmAction(
+        "Abbandonare il recupero?",
+        title +
+          " · Il punto salvato a " +
+          precise(saved.PositionMS) +
+          " verrà eliminato. La proiezione e i file resteranno in archivio.",
+        "Abbandona recupero",
+        "trash",
+        { cancelLabel: "Annulla" },
+      ))
+    )
+      return;
+    if (cmd === "relink") {
+      const f = await pickFile("video", "Ricollega il film interrotto");
+      if (!f) return;
+      extra.Relink = f.Path;
+      cmd = "recover";
+    }
+    if (cmd === "point" || cmd === "seek") {
+      const ms = await point(cmd === "point" ? saved.PositionMS : l.PositionMS);
+      if (ms == null) return;
+      extra.TargetMS = ms;
+      if (
+        (cmd === "seek" &&
+          s.Phase === "first" &&
+          timedBreak(p) &&
+          ms >= cutMS(p)) ||
+        (cmd === "point" &&
+          !saved.Taken &&
+          timedBreak(saved.Project) &&
+          ms >= cutMS(saved.Project))
+      ) {
+        const take = await confirmAction(
+          "Oltre lo stacco programmato",
+          title +
+            " · Vuoi mostrare la pausa e poi riprendere da " +
+            precise(ms) +
+            "?",
+          "Mostra intervallo",
+          "break",
+          { cancelLabel: "Vai alla scelta del salto" },
+        );
+        extra.Cross = take ? "break" : "skip";
+      }
+      if (
+        !(await confirmAction(
+          "Andare a " + precise(ms) + "?",
+          title +
+            (extra.Cross === "skip" ? " · L’intervallo verrà saltato." : ""),
+          "Conferma punto",
+          "target",
+        ))
+      )
+        return;
+    }
+    if (
+      cmd === "restart" &&
+      !(await confirmAction(
+        "Ricominciare da capo?",
+        title + " · Il punto salvato verrà sostituito.",
+        "Ricomincia",
+        "reset",
+      ))
+    )
+      return;
+    if (
+      cmd === "recover" &&
+      !(await confirmAction(
+        "Riprendere la proiezione?",
+        title +
+          " · " +
+          phases[saved.State.Phase] +
+          " · " +
+          precise(saved.PositionMS) +
+          (extra.Relink
+            ? " · Verifica il nuovo file " + baseName(extra.Relink)
+            : ""),
+        "Riprendi",
+        "play",
+      ))
+    )
+      return;
+    if (cmd === "return") {
+      extra.TargetMS = l.ReturnMS;
+      if (
+        !(await confirmAction(
+          "Tornare al film?",
+          title +
+            " · Ripresa a " +
+            precise(extra.TargetMS) +
+            ". Il pubblico vedrà di nuovo il film.",
+          "Torna al film",
+          "play",
+        ))
+      )
+        return;
+    }
+    if (cmd === "volume") extra.Volume = Number($("#live-volume").value);
+
     if (
       command === "stop" &&
       !(await confirmAction(
         s.Rehearsal ? "Terminare la prova?" : "Terminare la proiezione?",
-        "«" +
+        l.appearance.Room +
+          " · «" +
           p.Name +
           "» si fermerà e lo schermo della sala tornerà al desktop. Al prossimo avvio il film ripartirà dall’inizio.",
         s.Rehearsal ? "Termina prova" : "Termina proiezione",
@@ -91,53 +368,100 @@ function controlButton(host, command, label, style, p, s) {
       ))
     )
       return;
+    if (
+      offline ||
+      Date.now() - last > 4000 ||
+      latest.live.Version !== l.Version
+    ) {
+      notice(
+        "Lo stato della sala è cambiato. Controlla prima di continuare.",
+        true,
+      );
+      return;
+    }
     busy = true;
-    paint(latest);
+    connection();
     notice("");
+    const loading = setTimeout(() => {
+      $("#room-strip").setAttribute("aria-busy", "true");
+      if (
+        ["start", "recover", "restart", "point", "test", "full"].includes(cmd)
+      )
+        $("#room-strip").classList.add("preparing");
+      b.setAttribute("aria-busy", "true");
+    }, 350);
     try {
-      await api("control", {
-        Command: command,
-        ProjectID: p.ID,
-        Phase: s.Phase,
-        SegmentIndex: s.SegmentIndex,
+      await api(room ? "rooms/" + room + "/control" : "control", {
+        ...commandFor(latest.live, cmd),
+        ...extra,
       });
-      latest = await api("status");
     } catch (e) {
-      notice(e.message, true);
+      notice(
+        e.report
+          ? e.message
+          : "Esito da verificare. Controlla lo stato prima di riprovare.",
+        true,
+      );
     } finally {
+      await refresh();
+      clearTimeout(loading);
+      b.removeAttribute("aria-busy");
+      $("#room-strip").removeAttribute("aria-busy");
+      $("#room-strip").classList.remove("preparing");
       busy = false;
-      paint(latest);
+      connection(offline);
     }
   };
   host.append(b);
 }
 function paint(data) {
   latest = data;
+  const l = data.live,
+    saved = data.interrupted;
+  $("#room-name").textContent = l.appearance.Room;
+  $("#room-film").textContent = l.project.Film
+    ? l.project.Name
+    : "Nessuna proiezione";
+  $("#estimate").textContent = [l.End, l.Warning, l.Probe]
+    .filter(Boolean)
+    .join(" · ");
+
   const p = data.project,
     s = data.state,
     key = s.Phase;
+  document.body.classList.toggle("in-show", !!l.Protected);
+  dockMenu();
   const has = Boolean(p.Film),
     film = ["first", "second"].includes(key);
   const item = (key === "lead" ? p.LeadIn : p.Sequence)?.[s.SegmentIndex];
-  picture($(".stage"), p.Cover);
+  picture($(".stage"), room ? "" : p.Cover);
   const manual = key === "holding" || (key === "closing" && !p.ResumeSeconds);
+  $("#show-name").hidden = has;
   $("#show-name").textContent = has
     ? p.Name
     : "Prepara una proiezione per usare il telecomando.";
   $("#projection-mode").textContent = active(s)
     ? s.Rehearsal
-      ? "Prova dello stacco"
+      ? l.Full
+        ? "PROVA · Completa"
+        : "PROVA · Stacco"
       : "In proiezione"
     : "In attesa";
-  $("#phase").textContent = !has
-    ? "Nessuna proiezione"
-    : s.Paused
-      ? "Film in pausa"
-      : key === "segment"
-        ? item?.Kind === "video"
-          ? "Video in loop"
-          : "Cartello"
-        : phases[key];
+  $("#phase").textContent = l.Mask
+    ? l.Mask === "black"
+      ? "Schermo nero"
+      : "Cartello in sala"
+    : !has
+      ? "Nessuna proiezione"
+      : s.Paused
+        ? "Film in pausa"
+        : key === "segment"
+          ? item?.Kind === "video"
+            ? "Video in loop"
+            : "Cartello"
+          : key === "first" && p.BreakMode === "none"
+            ? "Film in corso"
+            : phases[key];
   const labels = {
     idle: "Punto di stacco",
     lead: "Tempo prima del prossimo passaggio",
@@ -153,22 +477,38 @@ function paint(data) {
   $("#film-position").textContent = film
     ? "Posizione " + duration(s.Position)
     : "";
-  $("#timer-label").textContent = !has
-    ? "Tempo di proiezione"
-    : s.Paused
-      ? "Posizione in pausa"
-      : manual
-        ? "Il film riprenderà da"
-        : labels[key];
-  const left = key === "first" ? Math.max(0, p.Cut - s.Position) : s.Remaining;
+  $("#timer-label").textContent =
+    (key === "first" || key === "idle") && !timedBreak(p)
+      ? key === "idle"
+        ? p.BreakMode === "manual"
+          ? "Intervallo su comando"
+          : "Senza intervallo"
+        : "Posizione nel film"
+      : !has
+        ? "Tempo di proiezione"
+        : s.Paused
+          ? "Posizione in pausa"
+          : manual
+            ? "Il film riprenderà da"
+            : labels[key];
+  const left = key === "first" ? l.UntilCut : s.Remaining;
   const timed =
     ["lead", "first", "segment", "loop", "opening", "closing"].includes(key) &&
-    !manual;
+    !manual &&
+    (key !== "first" || timedBreak(p));
   $("#counter").textContent = has
-    ? duration(key === "idle" ? p.Cut : timed && !s.Paused ? left : s.Position)
+    ? duration(
+        key === "idle"
+          ? timedBreak(p)
+            ? p.Cut
+            : 0
+          : timed && !s.Paused
+            ? left
+            : s.Position,
+      )
     : "—";
   const limit = {
-    first: p.Cut,
+    first: timedBreak(p) ? p.Cut : 0,
     opening: p.OpeningSeconds,
     loop: p.LoopSeconds,
     closing: p.ResumeSeconds,
@@ -182,8 +522,15 @@ function paint(data) {
     bar.value = bar.max - left;
   }
   const cue = {
-    idle: "Avvia il film per il pubblico oppure prova gli ultimi cinque secondi prima dello stacco.",
-    first: "Lo stacco avverrà automaticamente al punto scelto.",
+    idle: !timedBreak(p)
+      ? "La prova completa include anche i contenuti prima del film."
+      : "Avvia il film per il pubblico oppure prova gli ultimi cinque secondi prima dello stacco.",
+    first:
+      p.BreakMode === "none"
+        ? "Il film scorrerà fino alla fine."
+        : p.BreakMode === "manual"
+          ? "Inizia l’intervallo quando sei pronto."
+          : "Lo stacco avverrà automaticamente al punto scelto.",
     opening: "Il cartello di apertura è in proiezione.",
     loop: "Puoi regolare il tempo o passare alla ripresa.",
     closing: "Il film ripartirà allo scadere.",
@@ -194,13 +541,15 @@ function paint(data) {
   };
   const cueText = !has
     ? "Apri la preparazione e scegli il film."
-    : s.Error ||
+    : (s.Error
+        ? s.Error + " Controlla la sala o conferma il ritorno al film."
+        : "") ||
       (s.Paused
-        ? "Fotogramma fermo a " +
-          duration(s.Position) +
-          ". Apri i controlli avanzati per continuare."
+        ? "Fotogramma fermo a " + duration(s.Position) + "."
         : manual
-          ? "Premi Riprendi film quando la sala è pronta."
+          ? "In attesa da " +
+            duration(l.Elapsed) +
+            (s.Remaining ? " · Ripresa tra " + duration(s.Remaining) : "")
           : cue[key] || "");
   const caption = $("#cue");
   if (caption.textContent !== cueText) {
@@ -208,11 +557,25 @@ function paint(data) {
       caption.innerHTML = fileName(cueText);
     else caption.textContent = cueText;
   }
+  $("#audio-track").textContent = [
+    l.AudioName,
+    l.Sound.Mute ? "Audio disattivato" : "",
+    film
+      ? duration(s.Position) +
+        (l.DurationMS > 0
+          ? " / " + duration(Math.ceil(l.DurationMS / 1000))
+          : "")
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const sig = JSON.stringify([
     key,
     s.SegmentIndex,
     s.Paused,
-    busy,
+    l.Version,
+    l.Mask,
+    saved?.SessionID,
     data.revision,
   ]);
   if (previous === sig) return;
@@ -224,36 +587,134 @@ function paint(data) {
     stop = $("#stop-control");
   if (phaseBefore !== key) advanced.open = false;
   phaseBefore = key;
-  advanced.hidden = !active(s);
+  advanced.hidden = !l.Protected;
   $("#film-controls").hidden = !film;
   $("#transport-hint").textContent =
     key === "first"
-      ? "Il salto in avanti arriva al massimo al punto di stacco."
+      ? timedBreak(p)
+        ? "Oltre lo stacco puoi scegliere se fare l’intervallo."
+        : "Inserisci il tempo esatto in cui riposizionare il film."
       : "Puoi rivedere una scena della seconda parte o tornare più indietro. L’intervallo è già trascorso.";
-  for (const host of [controls, transport, stop, retry]) host.replaceChildren();
-  if (!has)
+  for (const host of [
+    controls,
+    transport,
+    stop,
+    retry,
+    $("#quick #sound-bar"),
+    $("#jump"),
+    $("#shield"),
+    $("#full-action"),
+    $("#recovery"),
+    $("#next-media"),
+  ])
+    host.replaceChildren();
+  const add = (id, c, label, style = "subtle") =>
+    controlButton($(id), c, label, style, p, s);
+  $("#recovery").hidden = !saved || active(s);
+  $("#quick").hidden = !l.Protected || !!l.Mask;
+  transport.hidden = !film;
+  const next = ["lead", "segment"].includes(key)
+    ? (key === "lead" ? p.LeadIn : p.Sequence)?.[s.SegmentIndex + 1]
+    : null;
+  $("#next-media").hidden = !next;
+  if (next) {
+    $("#next-media").innerHTML =
+      icon(next.Kind === "video" ? "film" : "image") +
+      "<div><small>A seguire</small>" +
+      fileName(baseName(next.File)) +
+      "</div>";
+    if (!room && next.Kind === "video") {
+      const video = document.createElement("video");
+      video.preload = "metadata";
+      video.muted = true;
+      video.playsInline = true;
+      video.src =
+        "/api/studio/clip?path=" + encodeURIComponent(next.File) + "#t=0.1";
+      $("#next-media").prepend(video);
+    }
+    if (!room && next.Kind === "image") {
+      const img = new Image();
+      img.src =
+        "/api/studio/image?size=cover&path=" + encodeURIComponent(next.File);
+      $("#next-media").prepend(img);
+    }
+  }
+  if (saved && !active(s)) {
+    $("#recovery").innerHTML =
+      '<p class="eyebrow">' +
+      icon("reset") +
+      "Proiezione interrotta</p><h2>" +
+      esc(saved.Project.Name) +
+      "</h2><p>" +
+      esc(phases[saved.State.Phase]) +
+      " · " +
+      precise(saved.PositionMS) +
+      (saved.RemainingMS
+        ? " · Residuo " + duration(Math.ceil(saved.RemainingMS / 1000))
+        : "") +
+      (saved.State.Paused ? " · In pausa" : "") +
+      '</p><div class="actions"></div>';
+    for (const [cmd, label] of [
+      ["recover", "Riprendi"],
+      ["point", "Scegli un punto"],
+      ["restart", "Ricomincia"],
+      ["relink", "Ricollega film"],
+      ["discard-recovery", "Abbandona recupero"],
+    ])
+      if (!room || cmd !== "relink")
+        add(
+          "#recovery .actions",
+          cmd,
+          label,
+          cmd === "recover"
+            ? "primary"
+            : cmd === "discard-recovery"
+              ? "subtle danger-quiet"
+              : "",
+        );
+  } else if (!has)
     controls.innerHTML =
       '<a class="button light" href="/prepara/film"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#film"></use></svg>Prepara proiezione</a>';
   else {
-    for (const [i, [cmd, label]] of (standard[key] || []).entries()) {
-      if (s.Paused && cmd === "break") continue;
-      const last =
-        key === "segment" && s.SegmentIndex === p.Sequence.length - 1;
-      controlButton(
-        cmd === "test" ? retry : controls,
-        cmd,
-        last && cmd === "next"
-          ? p.AutoResume
-            ? "Riprendi film ora"
-            : "Passa all’attesa"
-          : key === "lead" && s.SegmentIndex === p.LeadIn.length - 1
-            ? "Avvia il film ora"
-            : label,
-        cmd !== "test" && i === 0 ? "primary" : "subtle",
-        p,
-        s,
-      );
-    }
+    if (!l.Protected) add("#full-action", "full", "Prova completa");
+    if (l.Mask) add("#commands", "return", "Torna al film", "primary");
+    else
+      for (const [i, [cmd, label]] of (standard[key] || []).entries()) {
+        if (
+          (cmd === "test" && !timedBreak(p)) ||
+          (cmd === "break" && p.BreakMode === "none")
+        )
+          continue;
+
+        if (s.Paused && cmd === "break") continue;
+        if (
+          key === "segment" &&
+          p.Sequence?.at(-1)?.File.startsWith("studio/Conto alla rovescia") &&
+          s.SegmentIndex === p.Sequence.length - 1 &&
+          !p.AutoResume &&
+          !p.RepeatFinal &&
+          cmd !== "next"
+        )
+          continue;
+        const last =
+          key === "segment" && s.SegmentIndex === p.Sequence.length - 1;
+        controlButton(
+          cmd === "test" ? retry : controls,
+          cmd,
+          last && cmd === "next"
+            ? p.AutoResume
+              ? "Riprendi film ora"
+              : "Passa all’attesa"
+            : key === "lead" && s.SegmentIndex === p.LeadIn.length - 1
+              ? "Avvia il film ora"
+              : cmd === "break" && p.BreakMode === "manual"
+                ? "Inizia intervallo"
+                : label,
+          cmd !== "test" && i === 0 ? "primary" : "subtle",
+          p,
+          s,
+        );
+      }
     if (film)
       for (const [cmd, label] of [
         ["back10", "−10 s"],
@@ -268,7 +729,33 @@ function paint(data) {
           p,
           s,
         );
-    if (active(s)) {
+    if (l.Protected) {
+      if (l.Early && !film && !l.Mask)
+        add("#commands", "undo", "Annulla anticipo");
+      if (film) add("#jump", "seek", "Vai a un punto");
+      for (const [cmd, label] of [
+        ["black", "Oscura"],
+        ["courtesy", "Mostra cartello"],
+      ])
+        add(l.Mask ? "#commands" : "#shield", cmd, label);
+      add("#sound-bar", "mute", l.Sound.Mute ? "Riattiva" : "Muto");
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = 0;
+      slider.max = 100;
+      slider.id = "live-volume";
+      slider.value = l.Sound.Volume;
+      slider.setAttribute("aria-label", "Volume del lettore");
+      $("#sound-bar").append(slider);
+      add("#sound-bar", "volume", l.Sound.Volume + "%");
+      const apply = $("[data-command=volume]");
+      slider.oninput = () => {
+        slider.style.setProperty("--volume", slider.value + "%");
+        apply.lastChild.textContent = slider.value + "%";
+      };
+      slider.oninput();
+      slider.onchange = () => apply.click();
+
       controlButton(
         stop,
         "stop",
@@ -288,7 +775,69 @@ function paint(data) {
     ? runList(p, key, s.SegmentIndex)
     : "La sequenza sarà visibile dopo il salvataggio.";
 }
-boot((data) => {
-  paint(data);
-  watch(paint);
+boot(async (data, access) => {
+  compact.addEventListener("change", dockMenu);
+  dockMenu();
+  if (access.local || location.protocol === "https:") {
+    alerts = liveAlerts(room);
+    if (!room) {
+      // Keep local transport responsive even if the coordinator is unavailable.
+      let checking = false;
+      const watch = async () => {
+        if (checking || document.hidden) return;
+        checking = true;
+        try {
+          const r = await api("rooms", undefined, {
+            signal: AbortSignal.timeout(3200),
+          });
+          alerts.render(r);
+        } catch {
+          alerts.lost();
+        } finally {
+          checking = false;
+        }
+      };
+      watch();
+      setInterval(watch, 1000);
+      window.addEventListener("online", watch);
+      document.addEventListener("visibilitychange", watch);
+    }
+    window.addEventListener("offline", alerts.lost);
+  }
+  if (room) {
+    document.body.classList.add("remote-room");
+    $("#side-role").textContent = "Regia multisala";
+    $(".room-emblem").href = "/sale";
+    $(".room-emblem").title = "Le mie sale";
+    $(".room-emblem").setAttribute("aria-label", "Le mie sale");
+    $(".room small").textContent = "Sala controllata";
+    $(".station-link").hidden = true;
+    $(".remote-page-actions a").href = "/sale";
+    $(".remote-page-actions a").innerHTML = icon("layout") + "Le mie sale";
+  } else {
+    paint(data);
+    last = Date.now();
+    connection();
+  }
+  let pending = false;
+  const tick = async () => {
+    if (pending) return;
+    pending = true;
+    try {
+      await refresh();
+    } finally {
+      pending = false;
+    }
+  };
+  setInterval(() => {
+    if (last && Date.now() - last > 4000) connection(true);
+    tick();
+  }, 850);
+  document.addEventListener("visibilitychange", () => {
+    connection(true);
+    if (!document.hidden) tick();
+  });
+  window.addEventListener("offline", () => connection(true));
+  window.addEventListener("online", tick);
+  await tick();
 });

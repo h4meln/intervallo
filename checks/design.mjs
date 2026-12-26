@@ -1,0 +1,162 @@
+import assert from "node:assert/strict";
+export async function checkDesign({
+  go,
+  run,
+  wait,
+  click,
+  pause,
+  screen,
+  viewport,
+  preload,
+}) {
+  const size = async (width, height = 900) => {
+    await viewport(width, height);
+    await pause(170);
+  };
+  const see = async (s) => {
+    await run(
+      `document.querySelector('${s}').scrollIntoView({block:"center"})`,
+    );
+    await pause(220);
+  };
+  const fit = async () =>
+    assert.ok(
+      (await run("document.documentElement.scrollWidth <= innerWidth")).value,
+      (await run('location.pathname+" · "+innerWidth')).value,
+    );
+  const checkSwitch = async (id) => {
+    const el = `document.querySelector('#${id}')`;
+    await wait(`!!${el}?.getClientRects().length`);
+    const before = (await run(el + ".checked")).value;
+    for (const checked of [!before, before]) {
+      await click("label:has(#" + id + ")");
+      await wait(
+        `${el}.checked===${checked} && getComputedStyle(${el}.nextElementSibling,"::before").transform==="${checked ? "matrix(1, 0, 0, 1, 20, 0)" : "none"}"`,
+      );
+    }
+  };
+  await go("/sale");
+  await size(1440, 970);
+  await wait("!!document.querySelector('.hall-card img')?.naturalWidth");
+  await checkSwitch("sounds");
+  await click(".edit-portrait");
+  await wait("!!document.querySelector('#portrait-form input:checked')");
+  await click('#portrait-form input[value="cappello"]');
+  await pause(250);
+  await screen("design-picker");
+  await click("#save-portrait");
+  await wait(
+    "document.querySelector('.hall-card img').src.endsWith('cappello.png')",
+  );
+  await go("/sale");
+  await wait(
+    "document.querySelector('.hall-card img')?.src.endsWith('cappello.png')",
+  );
+  await click("#manage > summary");
+  await screen("design-single");
+  await size(390, 845);
+  await click(".edit-portrait");
+  await screen("design-picker-mobile");
+  await click("#cancel-portrait");
+  await fit();
+  await screen("design-single-mobile");
+  await see(".room-tools");
+  await screen("design-manage-mobile");
+  await size(1440, 970);
+  // Only for layout snapshots. checks/rooms.py tests actual processes and TLS.
+  await run(`(()=>{
+    const real = window.fetch;
+    window.fetch=async(...args)=>{
+      const r=await real(...args);
+      if(args[0]!=="/api/rooms")return r;
+      const body=await r.json();
+      const rooms=body.rooms;
+      const sample=(id,Room,RoomIcon,Name,Phase,UntilCut=0)=>{
+        const v=structuredClone(rooms[0]);
+        const d=v.Data;
+        Object.assign(d.appearance,{Room,RoomIcon});
+        Object.assign(d,{UntilCut,RoomID:id});
+        Object.assign(d.project,{Name,Film:"sample"});
+        d.state.Phase=Phase;
+        return v;
+      };
+      rooms.push(sample("a","Sala Lumière","classica","Viaggio sulla Luna","first",45));
+      rooms.push({...sample("b","Arena estiva","foulard","Il giardino delle meraviglie","holding"),Control:false});
+      rooms.push({...sample("c","Sala 4 · Galleria","fiocco","Appuntamento a mezzanotte","second"),Online:false});
+      return Response.json(body);
+    };
+  })()`);
+  await wait("document.querySelectorAll('.hall-card').length===4");
+  await wait(
+    "[...document.querySelectorAll('.hall-card img')].every(img=>img.naturalWidth>0)",
+  );
+  await click("#manage > summary");
+  await run("window.scrollTo(0,0)");
+  await screen("design-multi");
+  await run("document.querySelector('.hall-link[href]').focus()");
+  await pause(1250);
+  assert.ok((await run("document.activeElement?.matches('.hall-link')")).value);
+  for (const width of [1024, 768, 390, 320]) {
+    await size(width, 850);
+    await fit();
+    if (width === 390) {
+      await run(
+        "document.documentElement.dataset.theme='notte';document.activeElement.blur();window.scrollTo(0,0)",
+      );
+      await screen("design-multi-mobile");
+    }
+    await click("#manage > summary");
+    await fit();
+    await click("#manage > summary");
+  }
+  await go("/postazione");
+  await wait("!document.querySelector('#sound-config').hidden");
+  await checkSwitch("on-fail");
+  await see("#sound-config");
+  await fit();
+  await screen("design-audio-mobile");
+  await size(1440, 970);
+  await see("#sound-config");
+  await screen("design-audio");
+  await run(
+    'fetch("/api/studio/demo",{method:"POST",headers:{"X-Intervallo":"1","Content-Type":"application/json"},body:"{}"}).then(r=>r.json())',
+  );
+  await go("/libreria");
+  await wait("!!document.querySelector('#shelf .asset')");
+  await pause(600);
+  await screen("design-assets");
+  await go("/prepara/film");
+  await wait("!document.querySelector('#wizard-form').inert");
+  await checkSwitch("same-cut");
+  await screen("design-cut");
+  await go("/prepara/intervallo");
+  await wait("!document.querySelector('#wizard-form').inert");
+  await checkSwitch("wait-limit");
+  await click("#wait-limit");
+  await see("#wait-options");
+  await screen("design-wait");
+  await run(`(() => {
+    const draft = JSON.parse(sessionStorage.getItem("studio-draft"));
+    draft.p.Sequence.pop();
+    draft.p.Sequence.push({Kind:"video",File:"studio/Conto alla rovescia 60 s.mp4", Seconds:60});
+    sessionStorage.setItem("studio-draft",JSON.stringify(draft));
+  })()`);
+  await go("/prepara/intervallo");
+  await wait("!document.querySelector('#wizard-form').inert");
+  await size(390, 845);
+  await checkSwitch("repeat-final");
+  await wait("document.querySelector('#wait-limit').checked");
+  await see("#wait-options");
+  await fit();
+  await wait(
+    `document.querySelector("#next").offsetWidth === document.querySelector(".form-footer").clientWidth`,
+  );
+  await screen("design-countdown-mobile");
+  await click("input[name=resume][value=auto]");
+  await wait("document.querySelector('#wait-options').hidden");
+  await click("input[name=resume][value=manual]");
+  await wait("!document.querySelector('#wait-options').hidden");
+  console.log("Cinque interruttori verificati in entrambi gli stati.");
+  const { checkOperator } = await import("./operator.mjs");
+  await checkOperator({ go, run, wait, click, screen, size, fit, preload });
+}

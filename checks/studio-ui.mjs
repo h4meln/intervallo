@@ -12,6 +12,7 @@ await fs.mkdir(profile);
 console.log("Artefatti di collaudo", testDir);
 const samples = path.resolve("media");
 const webmPreview = process.env.STUDIO_TEST_WEBM === "1";
+const fromStorage = process.env.STUDIO_TEST_STORAGE === "1";
 let movie = path.join(samples, "sala.mp4");
 if (webmPreview) {
   movie = path.join(testDir, "Anteprima in sala.webm");
@@ -85,7 +86,7 @@ const app = spawn(appPath, [], {
   env: {
     ...process.env,
     APPDATA: testDir,
-    INTERVALLO_NO_BROWSER: "",
+    INTERVALLO_NO_BROWSER: process.env.STUDIO_TEST_DESIGN ? "1" : "",
     INTERVALLO_NO_AUTOLAUNCH: "",
   },
   windowsHide: false,
@@ -227,6 +228,21 @@ try {
     );
   }
   async function choose(file) {
+    if (fromStorage) {
+      const byName = (name) =>
+        "Array.from(document.querySelectorAll('#files .pick-entry')).find(b=>b.textContent.includes(" +
+        JSON.stringify(name) +
+        "))";
+      for (const name of [
+        path.basename(path.dirname(file)),
+        path.basename(file),
+      ]) {
+        await wait("!!" + byName(name));
+        await run(byName(name) + ".click()");
+      }
+      await wait("!document.querySelector('#dialog').open");
+      return;
+    }
     await wait(
       "document.querySelector('#local-choice')?.textContent.includes('Collega da questo PC')",
     );
@@ -243,6 +259,15 @@ try {
     assert.equal(chosen.status, 0, chosen.stderr + chosen.stdout.slice(-2000));
     await wait("!document.querySelector('#dialog').open");
   }
+  if (process.env.STUDIO_TEST_DESIGN) {
+    const { checkDesign } = await import("./design.mjs");
+    const viewport = (width, height) =>
+      cmd("browsingContext.setViewport", {context, viewport: {width, height}});
+    const preload = (fn) => cmd("script.addPreloadScript", {functionDeclaration: fn.toString()});
+    await checkDesign({go, run, wait, click, pause, screen, viewport, preload});
+    assert.deepEqual(errors, []);
+    console.log("Verifiche grafiche completate.");
+  } else {
   // Keep a real Firefox tab suspended before it receives the host's document.
   // The tray must open a working operator console while this exact URL hangs.
   const stuck = (await cmd("browsingContext.create", { type: "tab" })).context;
@@ -315,14 +340,16 @@ try {
   await wait(
     "document.querySelector('#engine')?.textContent.includes('Pronto')",
   );
-  await click("#pick-root");
-  const canceled = spawnSync(
-    "python",
-    ["checks/select_test_file.py", String(app.pid), "--cancel-folder"],
-    { encoding: "utf8", timeout: 22000 },
-  );
-  assert.equal(canceled.status, 0, canceled.stderr);
-  await wait("!document.querySelector('#pick-root').disabled");
+  if (!fromStorage) {
+    await click("#pick-root");
+    const canceled = spawnSync(
+      "python",
+      ["checks/select_test_file.py", String(app.pid), "--cancel-folder"],
+      { encoding: "utf8", timeout: 65000 },
+    );
+    assert.equal(canceled.status, 0, canceled.stderr);
+    await wait("!document.querySelector('#pick-root').disabled");
+  }
   if (remote) {
     await wait("document.querySelector('#pair-qr')?.naturalWidth===256");
     const qr = path.join(testDir, "pair.png");
@@ -355,6 +382,13 @@ try {
   await fill("#root-path", samples);
   await click("#root-form button");
   await wait("document.querySelector('#roots').textContent.includes('media')");
+  if (fromStorage && webmPreview) {
+    await fill("#root-path", testDir);
+    await click("#root-form button");
+    await wait(
+      "document.querySelector('#roots').textContent.includes('intervallo-test')",
+    );
+  }
   await go("/");
   await wait("document.querySelectorAll('.widget').length===3");
   await click("#hero-action");
@@ -391,7 +425,7 @@ try {
       "utf8",
     ),
   ).Linked;
-  assert.ok(Object.values(linked).includes(movie));
+  if (!fromStorage) assert.ok(Object.values(linked).includes(movie));
   assert.deepEqual(
     await fs
       .readdir(path.join(testDir, "Intervallo", "Importati"))
@@ -407,6 +441,27 @@ try {
       : "document.querySelector('#duration-info').textContent.includes('00:18')",
   );
   await fill("#name", "Proiezione di collaudo");
+  await click('[data-mode="none"]');
+  await wait("document.querySelector('#find-scene').hidden");
+  await click('[data-mode="manual"]');
+  await wait("document.querySelector('.film-cut fieldset').hidden");
+  await click('[data-mode="programmed"]');
+  await click("#same-cut");
+  await click("#resume-scene");
+  await wait("!document.querySelector('#time-entry').disabled");
+  await click("#time-entry");
+  await run(
+    "document.querySelector('#time-jump input').value='00:00,000'; document.querySelector('#time-jump').requestSubmit()",
+  );
+  await click("#use-frame");
+  await wait(
+    "JSON.parse(sessionStorage.getItem('studio-draft')).p.ResumeAtMS===0",
+  );
+  await click("#same-cut");
+  await wait(
+    "JSON.parse(sessionStorage.getItem('studio-draft')).p.ResumeAtMS==null",
+  );
+  await screen("01b-film-e-ripresa");
   await click("#find-scene");
   await wait(
     "!!document.querySelector('#film-preview') && (document.querySelector('#film-preview').readyState>=1 || !!document.querySelector('#film-preview').error)",
@@ -569,7 +624,9 @@ try {
   }
   if (webmPreview)
     await wait(
-      "(() => {const p=JSON.parse(sessionStorage.getItem('studio-draft')).p;return p.Film.startsWith('linked/') && p.Cut*1000+p.CutMillis===window.expectedCut})()",
+      "(() => {const p=JSON.parse(sessionStorage.getItem('studio-draft')).p;return p.Film.startsWith('" +
+        (fromStorage ? (webmPreview ? "1/" : "0/") : "linked/") +
+        "') && p.Cut*1000+p.CutMillis===window.expectedCut})()",
     );
   await fill("#cut .unit-stepper:last-child input", "7");
   await click("#next");
@@ -686,6 +743,37 @@ try {
   await wait(
     "document.querySelectorAll('#lead-sequence .sequence-item').length===1",
   );
+  await click("#wait-limit");
+  await wait("document.querySelector('#wait-time input')?.value==='5'");
+  await click("#wait-limit");
+  await click("#save-template");
+  await fill("#model-name", "Rassegna di prova");
+  await click("#model-create");
+  await wait("!document.querySelector('#dialog').open");
+  await click("#sequence .sequence-item .remove");
+  await wait(
+    "document.querySelectorAll('#sequence .sequence-item').length===2",
+  );
+  await click("#load-template");
+  await wait(
+    "document.querySelector('.model-action')?.textContent.includes('Rassegna di prova')",
+  );
+  await click(".model-action");
+  await wait(
+    "document.querySelectorAll('#sequence .sequence-item').length===3",
+  );
+  await click("#add-item");
+  await click("#browse-assets");
+  await wait("!!document.querySelector('#shelf .asset')");
+  await fill("#asset-search", "Ripresa.jpg");
+  await click("#shelf .asset button");
+  await wait(
+    "document.querySelectorAll('#sequence .sequence-item').length===4",
+  );
+  await click("#sequence .sequence-item:last-child .remove");
+  await wait(
+    "document.querySelectorAll('#sequence .sequence-item').length===3",
+  );
   await click("#next");
   await wait(
     "document.body.dataset.view==='review' && document.querySelector('#finish') && !document.querySelector('#finish').disabled",
@@ -736,6 +824,8 @@ try {
       "fetch('/api/studio/display',{method:'POST',headers:{'X-Pin':sessionStorage.getItem('intervallo-pin'),'X-Intervallo':'1','Content-Type':'application/json'},body:JSON.stringify({ID:''})}).then(r=>r.status)",
     );
     assert.equal(forbidden.value, 403);
+    await go("/sale", remote);
+    await wait("!document.querySelector('#rooms-secure').hidden && document.querySelector('#manage').hidden");
   }
   if (remote) {
     await go("/prepara/film?nuova", remote);
@@ -772,6 +862,17 @@ try {
   );
   await click("[data-command=pause]");
   await wait("document.querySelector('#phase').textContent==='Film in pausa'");
+  await click("[data-command=seek]");
+  await fill("#exact", "00:12,000");
+  await click("#point-ok");
+  await wait(
+    "document.querySelector('#dialog-title').textContent.includes('Oltre lo stacco')",
+  );
+  await click("#yes");
+  await wait(
+    "document.querySelector('#dialog-title').textContent.includes('Andare a')",
+  );
+  await click("#no");
   await run(
     "document.querySelector('#advanced').scrollIntoView({block:'center'})",
   );
@@ -946,7 +1047,7 @@ try {
         "Array.from(document.querySelectorAll('#navigation a use'), el => el.getAttribute('href').split('#')[1]).join(',')",
       )
     ).value,
-    "home,archive,live,display,sliders,help",
+    "home,archive,live,layout,folder,display,sliders,help",
   );
   await screen("04-icone-sala");
   await run(
@@ -1050,9 +1151,23 @@ try {
   await click("#yes");
   await wait("document.querySelectorAll('.library-card').length===1");
   await click(".library-card button");
+  await wait("document.querySelector('#dialog')?.open");
+  await click("#yes");
   await wait(
     "document.querySelector('#show-name')?.textContent==='Proiezione di collaudo'",
   );
+  await wait("!!document.querySelector('#full-action [data-command=full]')");
+  await click("#full-action [data-command=full]");
+  await wait(
+    "document.querySelector('#confirm-message')?.textContent.includes('Circa')",
+  );
+  await click("#no");
+  await run("window.dispatchEvent(new Event('offline'))");
+  await wait(
+    "document.querySelector('#room-strip.lost') && document.querySelector('[data-command=start]').disabled",
+  );
+  await run("window.dispatchEvent(new Event('online'))");
+  await wait("!document.querySelector('[data-command=start]').disabled");
   for (const width of [320, 390, 768, 1024]) {
     await cmd("browsingContext.setViewport", {
       context,
@@ -1067,6 +1182,8 @@ try {
       "/postazione",
       "/diretta",
       "/guida",
+      "/sale",
+      "/libreria",
     ]) {
       await go(route);
       await wait(
@@ -1074,9 +1191,15 @@ try {
       );
       if (route === "/postazione" && remote)
         await wait("document.querySelector('#pair-qr')?.naturalWidth===256");
+      if (route === "/sale")
+        await wait("!!document.querySelector('#rooms .hall-card')");
+      if (route === "/libreria")
+        await wait("!!document.querySelector('#shelf .asset')");
       if (
         width === 390 &&
-        ["/postazione", "/diretta", "/aspetto"].includes(route)
+        ["/postazione", "/diretta", "/aspetto", "/sale", "/libreria"].includes(
+          route,
+        )
       )
         await screen("06-mobile-" + route.slice(1));
       assert.ok(
@@ -1086,11 +1209,11 @@ try {
     }
   }
   console.log(
-    "Personalizzazione, libreria, demo e 32 combinazioni pagina/larghezza OK",
+    "Personalizzazione, libreria, demo e 40 combinazioni pagina/larghezza OK",
   );
   await go("/postazione");
   await wait(
-    "typeof document.querySelector('#exit-server').onclick==='function'",
+    "document.querySelector('#engine')?.textContent.includes('Pronto')",
   );
   await click("#verify-engine");
   await wait(
@@ -1123,6 +1246,7 @@ try {
   assert.equal(app.exitCode, 0);
   assert.deepEqual(errors, []);
   console.log("Test completato.");
+  }
 } finally {
   if (socket?.readyState === WebSocket.OPEN) socket.close();
   browser.kill();

@@ -24,6 +24,11 @@ type CardDesign struct {
 	Font, Position, Scale  string `json:",omitempty"`
 }
 type Project struct {
+	BreakMode                                       string    `json:",omitempty"`
+	ResumeAtMS                                      *int      `json:",omitempty"`
+	MaxWait                                         int       `json:",omitempty"`
+	RepeatFinal                                     bool      `json:",omitempty"`
+	AudioTrack, Subtitle                            *int      `json:",omitempty"`
 	DraftStep                                       string    `json:",omitempty"`
 	LeadIn                                          []Segment `json:",omitempty"`
 	Cover                                           string    `json:"Cover,omitempty"`
@@ -37,6 +42,11 @@ type Project struct {
 	Cut, OpeningSeconds, LoopSeconds, ResumeSeconds int
 }
 type Config struct {
+	Included    []string `json:",omitempty"`
+	RoomID      string
+	Output      SoundSettings
+	Templates   []Template        `json:",omitempty"`
+	Hidden      map[string]bool   `json:",omitempty"`
 	DeviceNames map[string]string `json:",omitempty"`
 	Devices     map[string]int64  `json:"Devices,omitempty"`
 	Linked      map[string]string
@@ -54,6 +64,9 @@ type State struct {
 	Position, Remaining int
 }
 type App struct {
+	runtimeState
+	hub              *Coordinator
+	port             int
 	covers           coverCache
 	onRoomIconChange func()
 	quit             chan struct{}
@@ -119,6 +132,10 @@ func main() {
 		showFailure(err)
 		return
 	}
+	if err := app.initializeRoom(); err != nil {
+		showFailure(err)
+		return
+	}
 	listener, err := net.Listen("tcp4", "0.0.0.0:18765")
 	if err != nil {
 		listener, err = net.Listen("tcp4", "0.0.0.0:0")
@@ -129,26 +146,17 @@ func main() {
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
 	local := fmt.Sprintf("http://127.0.0.1:%d", port)
-	interfaces, _ := net.Interfaces()
-	for _, iface := range interfaces {
-		if iface.Flags&net.FlagUp == 0 {
-			continue
-		}
-		addresses, _ := iface.Addrs()
-		for _, address := range addresses {
-			ip, _, _ := net.ParseCIDR(address.String())
-			if ip.To4() != nil && ip.IsPrivate() {
-				app.localURLs = append(app.localURLs, fmt.Sprintf("http://%s:%d", ip.String(), port))
-			}
-		}
-	}
+	app.port = port
+	app.localURLs = addresses(port)
+	app.startCoordinator(dir)
 	fmt.Println("INTERVALLO")
 	fmt.Println("Regia:", local)
 	fmt.Println("Secondo PC:", strings.Join(app.localURLs, "   "))
 	fmt.Println("PIN:", app.pin)
 	fmt.Println("La regia resta attiva in background.")
 	go app.run()
-	server := &http.Server{Handler: http.HandlerFunc(app.serve), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second}
+	go app.watchOutputs()
+	server := &http.Server{Handler: http.HandlerFunc(app.serve), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 65 * time.Second}
 	if err := runStudio(app, server, listener, local, class); err != nil && err != http.ErrServerClosed {
 		showFailure(err)
 	}
@@ -173,6 +181,17 @@ func (app *App) save(next Config) error {
 	}
 
 	iconChanged := app.config.Appearance.RoomIcon != next.Appearance.RoomIcon
+	if revision(next.Project) != revision(app.config.Project) && !app.running() {
+		app.state = State{Phase: "idle"}
+		app.lastProbe = ""
+		app.resumeMS = 0
+		app.actualCut = 0
+		app.early = false
+		app.taken = false
+		app.duration = 0
+		app.positionMS = 0
+		app.version++
+	}
 	app.config = next
 	if iconChanged && app.vlc != nil {
 		big, small := loadRoomIcons(next.Appearance.RoomIcon)
@@ -216,7 +235,11 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 	if app.serveStudio(w, r) {
 		return
 	}
-	if r.Method == "POST" && (r.Header.Get("Origin") != "http://"+r.Host || r.Header.Get("X-Intervallo") != "1") {
+	scheme := "http://"
+	if r.TLS != nil {
+		scheme = "https://"
+	}
+	if r.Method == "POST" && (r.Header.Get("Origin") != scheme+r.Host || r.Header.Get("X-Intervallo") != "1") {
 		http.Error(w, "Origine non autorizzata.", http.StatusForbidden)
 		return
 	}
@@ -224,12 +247,12 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 		paired := local || app.knownDevice(r)
 		payload := map[string]any{"local": local, "paired": paired}
 		if local {
-			payload["urls"] = app.localURLs
+			payload["urls"] = app.addresses()
 			payload["pin"] = app.pin
 		} else if key := app.deviceKey(r); key != "" && paired {
 			payload["deviceCode"] = strings.ToUpper(key[:6])
-			cookie, _ := r.Cookie(app.deviceCookieName())
-			app.rememberBrowser(w, cookie.Value)
+			cookie, _ := r.Cookie(app.deviceCookieName(r))
+			app.rememberBrowser(w, r, cookie.Value)
 		}
 		answer(w, payload)
 		return
@@ -259,7 +282,7 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 		app.linkFile(w, r, local)
 		return
 	}
-	if app.studioAPI(w, r, local) {
+	if app.operatorAPI(w, r, local) || app.studioAPI(w, r, local) {
 		return
 	}
 	if r.Method == "POST" && r.URL.Path == "/api/import" {
@@ -321,7 +344,7 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 				roots[i] = root
 			}
 		}
-		answer(w, map[string]any{"roots": roots, "project": app.config.Project, "state": app.state, "appearance": app.config.Appearance, "revision": revision(app.config.Project), "display": app.config.Display, "recovery": app.recovery})
+		answer(w, app.status(roots))
 		return
 	case "POST /api/storage":
 		if !local {
@@ -338,45 +361,11 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		err = app.addRoot(request.Path)
-	case "POST /api/project":
-		if app.running() {
-			err = errors.New("Ferma la proiezione prima di salvare.")
-			break
-		}
-		var project Project
-		if err = decode(&project); err != nil {
-			break
-		}
-		if err = app.catalog().validateForSave(project); err != nil {
-			break
-		}
-		if project.ID == "" {
-			project.ID = app.config.Project.ID
-			if project.ID == "" {
-				project.ID = token(8)
-			}
-		}
-		err = app.storeProject(project)
+
 	case "POST /api/shutdown":
 		app.shutdownRequest(w, local)
 		return
-	case "POST /api/control":
-		var request struct {
-			Command, ProjectID, Phase string
-			SegmentIndex              *int
-		}
-		if err = decode(&request); err != nil {
-			break
-		}
-		if request.ProjectID != "" && app.config.Project.ID != request.ProjectID {
-			err = errors.New("La proiezione selezionata è cambiata. Aggiorna il telecomando.")
-			break
-		}
-		if request.Phase != "" && (request.Phase != app.state.Phase || request.SegmentIndex != nil && *request.SegmentIndex != app.state.SegmentIndex) {
-			reject(w, 409, errors.New("La proiezione è passata alla fase successiva. Controlla il telecomando."))
-			return
-		}
-		err = app.control(request.Command)
+
 	default:
 		reject(w, 404, errors.New("Comando sconosciuto."))
 		return
@@ -422,19 +411,16 @@ func mediaKind(name string) string {
 }
 
 func (app *App) validate(p Project) error { return app.catalog().validate(p) }
-func (catalog mediaCatalog) validateForSave(p Project) error {
-	if p.Cover != "" && catalog.checkAsset(p.Cover, "image") != nil {
-		return errors.New("Scegli una copertina disponibile o ripristina quella inclusa.")
-	}
-	return catalog.validate(p)
-}
 
 func (catalog mediaCatalog) validate(p Project) error {
 	if p.DraftStep != "" {
 		return errors.New("Completa la bozza prima di avviare la proiezione.")
 	}
-	if strings.TrimSpace(p.Name) == "" || len(p.Name) > 120 || p.Cut < 0 || p.Cut > 86400 || p.cutMS() < 1 || p.cutMS() > 86400000 ||
-		p.CutMillis < 0 || p.CutMillis >= 1000 || (p.Sequence == nil && (p.OpeningSeconds < 1 || p.OpeningSeconds > 86400 || p.LoopSeconds < 1 || p.LoopSeconds > 86400 ||
+	if p.BreakMode != "" && p.BreakMode != "programmed" && p.BreakMode != "manual" && p.BreakMode != "none" || p.MaxWait < 0 || p.MaxWait > 86400 || p.ResumeAtMS != nil && *p.ResumeAtMS < 0 {
+		return errors.New("Controlla modalità, ripresa e attesa massima.")
+	}
+	if strings.TrimSpace(p.Name) == "" || len(p.Name) > 120 || p.Cut < 0 || p.Cut > 86400 || p.programmed() && p.cutMS() < 1 || p.cutMS() > 86400000 ||
+		p.CutMillis < 0 || p.CutMillis >= 1000 || (p.BreakMode != "none" && p.Sequence == nil && (p.OpeningSeconds < 1 || p.OpeningSeconds > 86400 || p.LoopSeconds < 1 || p.LoopSeconds > 86400 ||
 		p.ResumeSeconds < 0 || p.ResumeSeconds > 86400)) {
 		return errors.New("Controlla il titolo, il punto di stacco e le durate.")
 	}
@@ -443,6 +429,9 @@ func (catalog mediaCatalog) validate(p Project) error {
 	}
 	if err := catalog.validateItems(p.LeadIn, false); err != nil {
 		return fmt.Errorf("Prima del film: %w", err)
+	}
+	if p.BreakMode == "none" {
+		return catalog.checkAsset(p.Film, "video")
 	}
 	if p.Sequence != nil {
 		return catalog.validateSequence(p)
@@ -466,6 +455,9 @@ func (catalog mediaCatalog) validate(p Project) error {
 }
 
 func (app *App) running() bool {
+	if app.finalizing || app.vlc != nil {
+		return true
+	}
 	switch app.state.Phase {
 	case "idle", "done", "error":
 		return false
@@ -480,19 +472,17 @@ func (app *App) closePlayer() {
 	}
 }
 
-func (app *App) fail(err error) {
-	app.closePlayer()
-	app.state = State{Phase: "error", Error: err.Error(), Rehearsal: app.state.Rehearsal}
-}
-
 func (app *App) enter(phase, key string, start, seconds int) error {
 	path, err := app.resolve(key)
 	if err != nil {
 		return err
 	}
+	app.vlc.film = phase == "first" || phase == "second"
 	if err := app.vlc.play(path, start, phase == "loop"); err != nil {
 		return err
 	}
+	app.since = time.Now()
+	app.positionMS = start
 	app.state = State{Phase: phase, Position: start / 1000, Remaining: seconds, Rehearsal: app.state.Rehearsal}
 	app.deadline = time.Time{}
 	if seconds > 0 {
@@ -505,25 +495,9 @@ func (app *App) control(action string) error {
 	if app.stopping() {
 		return errors.New("Chiusura della regia in corso.")
 	}
-	p := app.config.Project
+	p := app.show()
 	var err error
 	switch action {
-	case "start", "test":
-		if app.running() {
-			return errors.New("Proiezione già in corso.")
-		}
-		if err := app.validate(p); err != nil {
-			return err
-		}
-		app.state.Rehearsal = action == "test"
-		app.vlc, err = launchPlayer(app.config.Display, action == "test", app.config.Appearance.RoomIcon)
-		if err == nil {
-			if action == "test" {
-				err = app.enter("first", p.Film, max(p.cutMS()-5000, 0), 0)
-			} else {
-				err = app.leadIn(0)
-			}
-		}
 	case "show-screen":
 		if app.vlc == nil || !app.running() {
 			return errors.New("Avvia una proiezione prima di mostrarne la finestra.")
@@ -533,7 +507,7 @@ func (app *App) control(action string) error {
 	case "pause", "play", "back10", "forward10":
 		return app.filmTransport(action)
 	case "break":
-		if app.state.Phase != "first" {
+		if p.BreakMode == "none" || app.vlc == nil || app.state.Phase != "first" {
 			return errors.New("L’intervallo si può anticipare durante la prima parte.")
 		}
 		status, e := app.vlc.status()
@@ -541,7 +515,20 @@ func (app *App) control(action string) error {
 			return e
 		}
 		app.state.Position = status.Time
+		app.early = p.programmed() && status.TimeMS < p.cutMS()
 		err = app.beginBreak(status.TimeMS)
+	case "undo":
+		if !app.early || !app.inBreak() {
+			return errors.New("Anticipo non più annullabile.")
+		}
+		app.early = false
+		app.taken = false
+		err = app.enter("first", p.Film, app.actualCut, 0)
+	case "black", "courtesy":
+		if app.vlc == nil {
+			return errors.New("Schermo non disponibile.")
+		}
+		app.protect(action)
 	case "next":
 		if app.state.Phase == "lead" {
 			err = app.leadIn(app.state.SegmentIndex + 1)
@@ -571,8 +558,10 @@ func (app *App) control(action string) error {
 		}
 		err = app.resumeFilm()
 	case "stop":
-		app.closePlayer()
-		app.state = State{Phase: "idle"}
+		if !app.running() && app.pending != nil {
+			return errors.New("Conferma l’abbandono del recupero dal telecomando.")
+		}
+		app.finish("idle")
 	default:
 		return errors.New("Comando sconosciuto.")
 	}
@@ -583,8 +572,9 @@ func (app *App) control(action string) error {
 }
 
 func (app *App) advance(phase, key string, seconds int) error {
-	resume := app.state.Position
+	resume := app.resumeMS / 1000
 	err := app.enter(phase, key, 0, seconds)
+	app.positionMS = app.resumeMS
 	app.state.Position = resume
 	return err
 }
@@ -594,7 +584,7 @@ func (app *App) tick() error {
 	if err != nil {
 		return err
 	}
-	p := app.config.Project
+	p := app.show()
 	if !app.deadline.IsZero() {
 		app.state.Remaining = max(0, int(time.Until(app.deadline).Seconds()+0.999))
 	}
@@ -605,7 +595,16 @@ func (app *App) tick() error {
 		}
 		if status.State == "playing" {
 			app.state.Position = status.Time
-			if app.state.Phase == "first" {
+			app.positionMS = status.TimeMS
+			if app.full && app.state.Phase == "second" && status.TimeMS >= app.resumeMS+5000 {
+				app.finish("done")
+				return nil
+			}
+			if app.full && p.BreakMode == "none" && app.state.Phase == "first" && status.TimeMS >= 5000 {
+				app.resumeMS = max(0, app.duration-5000)
+				return app.resumeFilm()
+			}
+			if app.state.Phase == "first" && p.programmed() {
 				if status.LengthMS > 0 && p.cutMS() >= status.LengthMS {
 					return errors.New("Scegli un punto di stacco prima della fine del film.")
 				}
@@ -615,13 +614,15 @@ func (app *App) tick() error {
 				}
 			}
 		} else if status.State == "ended" {
-			if app.state.Phase == "first" {
+			if app.state.Phase == "first" && p.programmed() {
 				return errors.New("Il film è terminato prima dello stacco.")
 			}
-			app.closePlayer()
-			app.state.Phase = "done"
+			app.finish("done")
 		}
 	case "lead", "segment", "holding":
+		if app.state.Phase == "holding" && !app.deadline.IsZero() && app.state.Remaining == 0 {
+			return app.resumeFilm()
+		}
 		var item Segment
 		if app.state.Phase == "lead" {
 			if app.state.Remaining == 0 {
@@ -634,7 +635,13 @@ func (app *App) tick() error {
 			}
 			item = p.Sequence[app.state.SegmentIndex]
 		}
+		if app.state.Phase == "holding" && p.finalCountdown() {
+			return nil
+		}
 		if item.Kind == "video" && status.State == "ended" {
+			if app.state.Phase == "segment" && app.state.SegmentIndex == len(p.Sequence)-1 && p.finalCountdown() {
+				return app.showSegment(len(p.Sequence))
+			}
 			file, err := app.resolve(item.File)
 			if err != nil {
 				return err
@@ -675,9 +682,30 @@ func (app *App) run() {
 	defer ticker.Stop()
 	for range ticker.C {
 		app.Lock()
-		if app.running() {
+		if app.vlc != nil {
+			select {
+			case action := <-app.vlc.screen.keys:
+				if app.mask == "" {
+					if app.control(action) == nil {
+						app.changed()
+					}
+				}
+			default:
+			}
+			if !app.vlc.screen.alive() {
+				app.fail(errors.New("La finestra di proiezione è stata chiusa."))
+				app.changed()
+			}
+		}
+		if app.vlc != nil && app.mask == "" && app.state.Phase != "error" {
+			before := app.state
 			if err := app.tick(); err != nil {
 				app.fail(err)
+			}
+			if before.Phase != app.state.Phase || before.SegmentIndex != app.state.SegmentIndex {
+				app.changed()
+			} else if time.Since(app.lastWrite) >= 4500*time.Millisecond {
+				app.checkpoint()
 			}
 		}
 		app.Unlock()

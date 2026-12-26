@@ -137,7 +137,10 @@ export async function api(path, body, options = {}) {
   const value = await response
     .json()
     .catch(() => ({ error: "Il server non ha completato la richiesta." }));
-  if (!response.ok) throw new Error(value.error || "Richiesta non riuscita.");
+  if (!response.ok)
+    throw Object.assign(new Error(value.error || "Richiesta non riuscita."), {
+      report: value,
+    });
   return value;
 }
 export async function action(button, work) {
@@ -174,7 +177,12 @@ export function markNav() {
     menu.setAttribute("aria-expanded", on);
     veil.hidden = !on;
     $(".surface").inert = on;
-    if (on) $("#navigation a").focus();
+    if (on)
+      $(
+        document.body.classList.contains("remote-room")
+          ? '#navigation [data-nav="rooms"]'
+          : "#navigation a",
+      ).focus();
     else menu.focus();
   }
   matchMedia("(max-width:760px)").addEventListener("change", () => {
@@ -183,7 +191,9 @@ export function markNav() {
   $("#sidebar").addEventListener("keydown", (e) => {
     if (e.key !== "Tab" || !document.body.classList.contains("nav-open"))
       return;
-    const links = all("#sidebar a");
+    const links = all("#sidebar a").filter(
+      (link) => link.getClientRects().length,
+    );
     const edge = e.shiftKey ? links[0] : links.at(-1);
     if (document.activeElement === edge) {
       e.preventDefault();
@@ -235,6 +245,30 @@ async function connect(render) {
     $("#side-role").textContent = access.local
       ? "PC di proiezione"
       : "Dispositivo associato";
+    if (access.local) {
+      document.addEventListener("keydown", async (e) => {
+        const cmd = { F8: "pause", F9: "play", F10: "black" }[e.key];
+        if (
+          !cmd ||
+          e.repeat ||
+          e.altKey ||
+          e.ctrlKey ||
+          e.shiftKey ||
+          e.target.closest(
+            "input,textarea,select,[contenteditable=true],dialog",
+          ) ||
+          location.search.includes("room=")
+        )
+          return;
+        e.preventDefault();
+        try {
+          const { live: s } = await api("status");
+          if (s.Protected) await api("control", commandFor(s, cmd));
+        } catch (e) {
+          notice(e.message, true);
+        }
+      });
+    }
     await render(data, access);
     enhanceSelects();
     const ready = () => window.chrome?.webview?.postMessage("regia-pronta");
@@ -271,6 +305,7 @@ export function storeDraft(draft) {
   sessionStorage.setItem(draftKey, text);
   try {
     localStorage.setItem(draftKey, text);
+    localStorage.setItem(draftKey + ":" + (draft.p.ID || draft.id), text);
   } catch {}
 }
 export function freshDraft(p, base = "") {
@@ -278,8 +313,9 @@ export function freshDraft(p, base = "") {
   const id = Array.from(bytes, (n) => n.toString(16).padStart(2, "0")).join("");
   storeDraft({ id, p: structuredClone(p), base, length: 0 });
 }
-export function readDraft() {
+export function readDraft(id) {
   try {
+    if (id) return JSON.parse(localStorage.getItem(draftKey + ":" + id));
     return JSON.parse(
       sessionStorage.getItem(draftKey) || localStorage.getItem(draftKey),
     );
@@ -290,6 +326,7 @@ export function readDraft() {
 export function finishDraft(draft) {
   sessionStorage.removeItem(draftKey);
   try {
+    localStorage.removeItem(draftKey + ":" + (draft.p.ID || draft.id));
     const saved = JSON.parse(localStorage.getItem(draftKey));
     if (saved?.id === draft.id) localStorage.removeItem(draftKey);
   } catch {}
@@ -298,15 +335,30 @@ export function forgetProjectDraft(projectID) {
   for (const storage of ["sessionStorage", "localStorage"]) {
     try {
       const saved = JSON.parse(window[storage].getItem(draftKey));
+      window[storage].removeItem(draftKey + ":" + projectID);
       if (saved?.p?.ID === projectID) window[storage].removeItem(draftKey);
     } catch {}
   }
 }
+export function precise(ms) {
+  return (
+    duration(Math.floor(ms / 1000)) +
+    (ms % 1000 ? "," + String(ms % 1000).padStart(3, "0") : "")
+  );
+}
+export const cutMS = (p) => p.Cut * 1000 + (p.CutMillis || 0);
+export const timedBreak = (p) => !["none", "manual"].includes(p.BreakMode);
 export function intervalDuration(p) {
+  if (p.BreakMode === "none") return 0;
   return p.Sequence
     ? p.Sequence.reduce(
         (sum, s, i) =>
-          sum + (p.AutoResume || i < p.Sequence.length - 1 ? s.Seconds : 0),
+          sum +
+          (p.AutoResume || i < p.Sequence.length - 1
+            ? s.Seconds
+            : !p.RepeatFinal && s.File?.startsWith("studio/Conto alla rovescia")
+              ? s.NaturalSeconds || s.Seconds
+              : 0),
         0,
       )
     : p.OpeningSeconds + p.LoopSeconds + p.ResumeSeconds;
@@ -318,7 +370,7 @@ export function runList(p, phase = "", index = -1, handle) {
       "film",
       "Prima parte",
       baseName(p.Film),
-      "fino a " + duration(p.Cut),
+      timedBreak(p) ? "fino a " + precise(cutMS(p)) : "Su comando",
     ],
     [
       "opening",
@@ -346,21 +398,34 @@ export function runList(p, phase = "", index = -1, handle) {
       "play",
       "Seconda parte",
       "Ripresa del film",
-      "da " + duration(p.Cut),
+      timedBreak(p)
+        ? "da " + precise(p.ResumeAtMS ?? cutMS(p))
+        : "Dallo stacco",
     ],
   ];
   if (Array.isArray(p.Sequence)) {
     const rows = p.Sequence.map((s, i) => [
       "item-" + i,
       s.Kind === "video" ? "film" : "image",
-      s.Kind === "video" ? "Video in loop" : "Cartello",
+      s.File?.startsWith("studio/Conto alla rovescia")
+        ? "Conto alla rovescia"
+        : s.Kind === "video"
+          ? "Video in loop"
+          : "Cartello",
       baseName(s.File),
       i === p.Sequence.length - 1 && !p.AutoResume
-        ? "Al comando"
+        ? p.MaxWait
+          ? "Max " + duration(p.MaxWait)
+          : "Al comando"
         : duration(s.Seconds),
     ]);
     steps.splice(1, 3, ...rows);
     if (phase === "segment" || phase === "holding") phase = "item-" + index;
+  }
+  if (p.BreakMode === "none") {
+    steps.splice(1);
+    steps[0][2] = "Film intero";
+    steps[0][4] = "Senza pausa";
   }
   const before = (p.LeadIn || []).map((s, i) => [
     "lead-" + i,
@@ -487,4 +552,20 @@ export async function confirmAction(
     };
     d.addEventListener("close", () => resolve(confirmed), { once: true });
   });
+}
+export function commandFor(s, Command) {
+  return {
+    Command,
+    CommandID: Array.from(crypto.getRandomValues(new Uint32Array(4)), (x) =>
+      x.toString(16),
+    ).join("-"),
+    Version: s.Version,
+    RoomID: s.RoomID,
+    SessionID: s.SessionID,
+    Phase: s.state.Phase,
+    SegmentIndex: s.state.SegmentIndex,
+    Revision: s.Revision,
+    ProjectID: s.project.ID,
+    Expires: s.Timestamp + 15000,
+  };
 }

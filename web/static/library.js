@@ -9,6 +9,7 @@ import {
   duration,
   intervalDuration,
   freshDraft,
+  storeDraft,
   readDraft,
   forgetProjectDraft,
   confirmAction,
@@ -27,7 +28,20 @@ boot(async (data) => {
       record.project.Name = ("Copia di " + record.project.Name).slice(0, 120);
       record.revision = "";
     }
-    freshDraft(record.project, record.revision);
+    const saved = !duplicate && readDraft(p.ID);
+    if (
+      saved &&
+      saved.base === record.revision &&
+      (await confirmAction(
+        "Continuare le modifiche locali?",
+        p.Name + " ha una bozza su questo dispositivo.",
+        "Continua bozza",
+        "edit",
+        { cancelLabel: "Apri versione salvata" },
+      ))
+    )
+      storeDraft(saved);
+    else freshDraft(record.project, record.revision);
     location.assign(
       "/prepara/" +
         ({ interval: "intervallo", review: "verifica" }[
@@ -91,7 +105,6 @@ boot(async (data) => {
         card.innerHTML = `<div class="archive-cover" aria-hidden="true"></div><span class="eyebrow">Bozza</span><h2><button class="open-project" aria-label="Riprendi la preparazione di ${esc(p.Name)}">${esc(p.Name)}</button></h2><p>${esc(step)}</p><div class="actions"><button type="button" class="button">${icon("edit")}Riprendi bozza</button><button type="button" class="button danger-quiet" data-delete>${icon("trash")}Elimina</button></div>`;
         picture(card.querySelector(".archive-cover"), p.Cover);
         for (const b of card.querySelectorAll("button:not([data-delete])")) {
-          b.disabled = active(data.state);
           b.onclick = () => action(b, () => edit(p, false));
         }
         const remove = card.querySelector("[data-delete]");
@@ -99,7 +112,9 @@ boot(async (data) => {
         host.append(card);
         continue;
       }
-      const selected = p.ID === data.project.ID;
+      const selected =
+        p.ID === data.project.ID &&
+        JSON.stringify(p) === JSON.stringify(data.project);
       const card = document.createElement("article");
       card.className = "library-card" + (selected ? " active" : "");
       card.innerHTML =
@@ -109,18 +124,36 @@ boot(async (data) => {
         esc(p.Name) +
         '">' +
         esc(p.Name) +
-        "</button></h2><p>Stacco " +
-        duration(p.Cut) +
-        " · Pausa " +
-        duration(intervalDuration(p)) +
+        "</button></h2><p>" +
+        (p.BreakMode === "none"
+          ? "Film senza intervallo"
+          : (p.BreakMode === "manual"
+              ? "Su comando"
+              : "Stacco " + duration(p.Cut)) +
+            " · Pausa " +
+            duration(intervalDuration(p))) +
         '</p><div class="actions"><button class="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#edit"></use></svg>Modifica</button><button class="button subtle"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#copy"></use></svg>Duplica</button><button class="button danger-quiet" data-delete><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#trash"></use></svg>Elimina</button></div>';
       picture(card.querySelector(".archive-cover"), p.Cover);
       const [open, change, copy, remove] = card.querySelectorAll("button");
       open.disabled = active(data.state) && !selected;
-      change.disabled = copy.disabled = active(data.state);
+      change.disabled = selected && data.live.Protected;
       open.onclick = () =>
         action(open, async () => {
-          if (!selected) await api("studio/select", { ID: p.ID });
+          if (!selected) {
+            if (
+              !(await confirmAction(
+                "Seleziona per la sala",
+                p.Name +
+                  " diventerà la proiezione selezionata in " +
+                  data.appearance.Room +
+                  ".",
+                "Seleziona per la sala",
+                "check",
+              ))
+            )
+              return;
+            await api("studio/select", { ID: p.ID });
+          }
           location.assign("/diretta");
         });
       change.onclick = () => action(change, () => edit(p, false));

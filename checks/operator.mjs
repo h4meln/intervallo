@@ -1,0 +1,188 @@
+import assert from "node:assert/strict";
+
+// Firefox preload only. Pin the countdown to exact values and count Web Audio
+// starts without playing a sound through the workstation speakers.
+function simulateRooms() {
+  window.beeps = 0;
+  window.AudioContext = class {
+    state = "running";
+    currentTime = 0;
+    async resume() {}
+    createOscillator() {
+      return {
+        frequency: {},
+        connect() {},
+        start() {
+          window.beeps++;
+        },
+        stop() {},
+      };
+    }
+    createGain() {
+      return { gain: { exponentialRampToValueAtTime() {} }, connect() {} };
+    }
+  };
+  window.seconds = 61;
+  window.own = 120;
+  window.peerOnline = true;
+  window.peerControl = true;
+  window.recovery = false;
+  const orig = window.fetch;
+  function show(d, id, Room, Name, UntilCut) {
+    Object.assign(d.appearance, { Room });
+    Object.assign(d.project, { Name, Cut: 300 });
+    Object.assign(d.state, { Phase: "first", Position: 300 - UntilCut });
+    Object.assign(d, {
+      SessionID: "session-" + id,
+      RoomID: id,
+      UntilCut,
+      Protected: true,
+      PositionMS: 1000 * d.state.Position,
+      DurationMS: 6480000,
+      AudioName: "Audio #1",
+    });
+  }
+  window.fetch = async (...args) => {
+    const path = args[0];
+    if (path === "/api/control") {
+      window.sent = JSON.parse(args[1].body);
+      return Response.json({});
+    }
+    const r = await orig(...args);
+    if (path !== "/api/rooms" && path !== "/api/status") return r;
+    const body = await r.json();
+    if (path === "/api/rooms") {
+      const local = body.rooms[0],
+        peer = structuredClone(local);
+      show(local.Data, body.self, "Sala 1", "Una sala al tramonto", window.own);
+      show(
+        peer.Data,
+        "third",
+        "Sala 3",
+        "Il giardino delle meraviglie",
+        window.seconds,
+      );
+      Object.assign(peer, {
+        Online: window.peerOnline,
+        Control: window.peerControl,
+      });
+      body.rooms.push(peer);
+    } else if (window.recovery) {
+      body.interrupted = {
+        Project: body.project,
+        State: { Phase: "second" },
+        PositionMS: 19500,
+        SessionID: "pending-01",
+      };
+    } else {
+      show(
+        body.live,
+        body.live.RoomID,
+        "Sala 1",
+        "Una sala al tramonto",
+        window.own,
+      );
+      body.state = body.live.state;
+      body.project = body.live.project;
+    }
+    return Response.json(body);
+  };
+}
+
+export async function checkOperator({
+  go,
+  run,
+  wait,
+  click,
+  screen,
+  size,
+  fit,
+  preload,
+}) {
+  await run(
+    'sessionStorage.removeItem("intervallo-room-sounds");sessionStorage.removeItem("intervallo-room-events")',
+  );
+  await preload(simulateRooms);
+  await go("/sale");
+  const third = "document.querySelector('[data-room-id=third]')";
+  await wait(third + "?.dataset.priority==='4'");
+  await click("#sounds");
+  await wait("window.beeps===1");
+  await run("window.seconds=60");
+  await wait(third + ".dataset.priority==='2' && window.beeps===2");
+  await run("window.seconds=59");
+  await wait(third + ".textContent.includes('59')");
+  assert.equal((await run("window.beeps")).value, 2);
+  await go("/diretta");
+  await size(390, 844);
+  await wait(
+    "document.body.classList.contains('in-show') && !document.querySelector('#room-tools').hidden",
+  );
+  await wait(
+    "document.querySelector('#live-sounds').checked && document.querySelector('#other-rooms').hidden",
+  );
+  assert.equal((await run("window.beeps")).value, 0);
+  await run("window.seconds=60");
+  const alert = "document.querySelector('#other-rooms a')";
+  await wait(
+    alert +
+      "?.textContent.includes('Intervallo tra 60 secondi') && window.beeps===1",
+  );
+  await wait(alert + ".getAttribute('href')==='/diretta?room=third'");
+  await wait(
+    "!!document.querySelector('#room-strip #menu')?.offsetWidth && !document.querySelector('.page-head').offsetWidth",
+  );
+  await screen("telecomando-avviso");
+  await fit();
+  await run("window.seconds=59");
+  await wait(alert + ".textContent.includes('59 secondi')");
+  assert.equal((await run("window.beeps")).value, 1);
+  await size(320, 680);
+  await fit();
+  await screen("telecomando-320");
+  await run("window.peerOnline=false");
+  await wait(
+    alert +
+      ".textContent.includes('Offline') && !" +
+      alert +
+      ".hasAttribute('href')",
+  );
+  await run("window.peerOnline=true;window.peerControl=false");
+  await wait(alert + ".textContent.includes('Solo lettura')");
+  await run("window.peerControl=true");
+  await wait(alert + ".textContent.includes('Apri telecomando')");
+  await click("#other-rooms a");
+  await wait(
+    "location.search==='?room=third' && document.querySelector('#room-name').textContent==='Sala 3'",
+  );
+  await run("window.own=48;window.seconds=50");
+  await wait(
+    "document.querySelectorAll('#other-rooms a').length===1 && " +
+      alert +
+      ".getAttribute('href')==='/diretta' && " +
+      alert +
+      ".textContent.includes('Sala 1')",
+  );
+  await fit();
+  await size(1366, 920);
+  await wait("!!document.querySelector('.topbar #menu')");
+  await screen("telecomando-multisala");
+  await go("/diretta");
+  await run("window.recovery=true");
+  await wait("!!document.querySelector('[data-command=discard-recovery]')");
+  await click("[data-command=discard-recovery]");
+  await wait("document.activeElement.id==='no'");
+  await click("#no");
+  await wait("!document.querySelector('#dialog').open && !window.sent");
+  await size(360, 780);
+  await click("[data-command=discard-recovery]");
+  await screen("abbandona-recupero");
+  await click("#yes");
+  await wait(
+    "window.sent?.Command==='discard-recovery' && window.sent.RecoveryID==='pending-01'",
+  );
+  await fit();
+  console.log(
+    "Avvisi 61/60/59 su entrambe le pagine, passaggio di sala, conferma e annullamento recupero OK.",
+  );
+}

@@ -8,7 +8,11 @@ directory.mkdir()
 filename=directory/"progetto.json"
 # Use exactly the fields emitted by the earlier release.
 project=dict(Name="Proiezione precedente",Film="0/sala.mp4",Cut=7,Opening="0/intervallo.jpg",Loop="0/sala.mp4",Closing="0/ripresa.jpg",OpeningSeconds=1,LoopSeconds=4,ResumeSeconds=0)
-filename.write_text(json.dumps({"Roots":[str(root/"media")],"Project":project}),encoding="utf-8")
+draft=dict(Name="Bozza precedente",ID="b"*32,DraftStep="film",Cut=0)
+source={"Roots":[str(root/"media")],"Project":project,"Library":[draft],
+        "Linked":{"linked/old/sala.mp4":str(root/"media"/"sala.mp4")},
+        "Devices":{"f"*64:-1},"DeviceNames":{"f"*64:"Telefono"}}
+filename.write_text(json.dumps(source),encoding="utf-8")
 exe=profile/"Intervallo.exe"
 shutil.copy2(root/os.environ.get("INTERVALLO_TEST_BINARY","Intervallo.exe"),exe)
 env=os.environ|{"APPDATA":str(profile),"INTERVALLO_NO_BROWSER":"1"}
@@ -24,17 +28,23 @@ child,url=launch()
 try:
     state=api("status")
     for key,value in project.items():assert state["project"][key]==value
-    assert state["project"]["ID"] and len(api("studio/library"))==1
+    assert state["project"]["ID"] and len(api("studio/library"))==2
+    assert json.loads((directory/"progetto.json.pre-0.11").read_text(encoding="utf-8"))==source
+    migrated=json.loads(filename.read_text(encoding="utf-8"))
+    room_id=state["live"]["RoomID"]
+    assert migrated["RoomID"]==room_id and migrated["Linked"]==source["Linked"]
+    assert migrated["Devices"]==source["Devices"] and api("studio/library")[0]["DraftStep"]=="film"
     assert api("studio/check",{"Project":state["project"]})["length"]==18
     look=state["appearance"];assert look["RoomIcon"]=="classica";look["RoomIcon"]="fiocco";look["Room"]="Sala di ripresa";api("studio/appearance",look)
     api("studio/demo",{})
-    assert len(api("studio/library"))==2
+    assert len(api("studio/library"))==3
 finally:
     child.terminate();child.wait()
 filename.write_text('{"interrotto"',encoding="utf-8")
 child,url=launch()
 try:
     restored=api("status")
+    assert restored["live"]["RoomID"]==room_id
     assert restored["recovery"] and restored["appearance"]["Room"]=="Sala di ripresa" and restored["appearance"]["RoomIcon"]=="fiocco"
     assert restored["project"]["Film"]==project["Film"]
     print("Configurazione V2, lettura cartelle, verifica media e recupero dopo scrittura interrotta OK")

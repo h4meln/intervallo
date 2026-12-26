@@ -1,0 +1,44 @@
+{{define "rooms"}}
+<div class="page-head rooms-heading">
+  <div><p class="eyebrow">Regia multisala</p><h1>Le mie sale</h1>
+    <p id="rooms-status" role="status">Connessione in corso…</p>
+  </div>
+  <label class="switch-row room-sound"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#bell"></use></svg><span>Avvisi sonori<small>Con la pagina aperta</small></span><input type="checkbox" id="sounds" role="switch"><span class="switch-track" aria-hidden="true"></span></label>
+</div>
+<div id="rooms" aria-label="Sale associate"></div>
+<section class="panel" id="rooms-secure" hidden>
+  <div class="setting-title"><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg></span><h2>Collegati alla regia multisala</h2></div>
+  <p>Sul PC che coordina le sale, apri <strong>Le mie sale → Gestisci le associazioni → Accesso da telefono</strong>. L’indirizzo HTTPS compare dopo il primo invito.</p>
+  <p>Apri quell’indirizzo su questo dispositivo e confronta l’impronta del certificato con quella mostrata sul PC.</p>
+  <a class="button" href="/diretta"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#live"></use></svg>Telecomando di questa sala</a>
+</section>
+<template id="icon-picker">{{template "icon-options" .}}</template>
+<details class="panel" id="manage" hidden>
+  <summary><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#network"></use></svg></span><span>Gestisci le associazioni<small>Invita una sala o collegati a un coordinatore</small></span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#down"></use></svg></summary>
+  <div class="room-tools">
+    <section>
+      <h2><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg>Invita una sala</h2>
+      <p>Usa questo PC come coordinatore. Inserisci l’indirizzo e il codice sul PC che vuoi aggiungere.</p>
+      <label>Da qui potrai<select id="grant"><option value="view">Solo visualizzare lo stato</option><option value="control">Visualizzare e comandare</option></select></label>
+      <button class="button primary" id="invite"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg>Genera invito</button>
+      <div id="invitation" hidden>
+        <small>Indirizzo del coordinatore</small><strong id="invite-address"></strong>
+        <label>Codice monouso · 5 minuti<input readonly id="invite-code"></label>
+        <button class="button" id="invite-copy"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#copy"></use></svg>Copia codice</button>
+      </div>
+      <details id="coordinator-info" hidden><summary><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg>Accesso da telefono</summary><p>Apri l’indirizzo HTTPS e verifica l’impronta del certificato. Riserva un IP stabile nel router.</p><div id="https"></div></details>
+    </section>
+    <section>
+      <h2><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#display"></use></svg>Collega questa sala</h2>
+      <p id="link-info"></p>
+      <div id="join-form">
+        <label>Indirizzo del coordinatore<input placeholder="192.168.1.10:18766" id="address" autocapitalize="off" spellcheck="false"></label>
+        <label>Codice di invito<input id="code" placeholder="Incolla il codice ricevuto" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <button class="button primary" id="join"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#network"></use></svg>Associa sala</button>
+      </div>
+      <button hidden class="button" id="unlink"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#unlink"></use></svg>Scollega sala</button>
+    </section>
+  </div>
+  <div id="room-access" hidden><h3>Autorizzazioni delle sale</h3><div id="peer-list"></div></div>
+</details>
+{{end}}

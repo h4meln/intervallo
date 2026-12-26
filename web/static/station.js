@@ -8,6 +8,7 @@ import {
   notice,
   confirmAction,
 } from "./core.js";
+import { stepper } from "./controls.js";
 boot(async (data, access) => {
   async function engine(probe = false) {
     const status = $("#engine");
@@ -31,7 +32,7 @@ boot(async (data, access) => {
   }
   $("#verify-engine").onclick = (e) =>
     action(e.currentTarget, () => engine(true));
-  await engine();
+
   const box = $("#connection");
   if (access.local) {
     $("#background-server").hidden = false;
@@ -55,33 +56,50 @@ boot(async (data, access) => {
       esc(access.pin) +
       "</p>";
     const urls = access.urls || [];
-    if (!urls.length)
-      box.insertAdjacentHTML(
-        "beforeend",
-        "<p>Collega il PC a una rete privata per visualizzare il suo indirizzo.</p>",
-      );
-    if (urls.length) {
-      const section = document.createElement("div");
-      section.className = "pairing";
-      section.innerHTML =
-        '<img id="pair-qr" width="148" height="148" alt="QR per aprire il telecomando sul telefono"><div><label>Indirizzo della sala<select id="pair-address"></select></label><p>Lo stesso browser ricorderà la sala anche dopo il riavvio.</p><button class="button" id="copy-address"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#copy"></use></svg>Copia indirizzo</button></div>';
-      box.append(section);
-      const field = $("#pair-address");
-      urls.forEach((url) => field.add(new Option(url, url)));
-      const update = () =>
-        ($("#pair-qr").src =
-          "/api/studio/qr?address=" + encodeURIComponent(field.value));
-      field.onchange = update;
-      update();
-      $("#copy-address").onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(field.value);
-          notice("Indirizzo copiato.");
-        } catch {
-          notice("Indirizzo da copiare: " + field.value);
+    const addresses = document.createElement("div");
+    box.append(addresses);
+    setInterval(async () => {
+      try {
+        const a = await api("access");
+        if (JSON.stringify(a.urls || []) !== JSON.stringify(urls)) {
+          urls.splice(0, urls.length, ...(a.urls || []));
+          showAddresses();
         }
-      };
+      } catch {}
+    }, 5000);
+    function showAddresses() {
+      const selected = $("#pair-address")?.value;
+      addresses.replaceChildren();
+      if (!urls.length)
+        addresses.insertAdjacentHTML(
+          "beforeend",
+          "<p>Collega il PC a una rete privata per visualizzare il suo indirizzo.</p>",
+        );
+      if (urls.length) {
+        const section = document.createElement("div");
+        section.className = "pairing";
+        section.innerHTML =
+          '<img id="pair-qr" width="148" height="148" alt="QR per aprire il telecomando sul telefono"><div><label>Indirizzo della sala<select id="pair-address"></select></label><p>Lo stesso browser ricorderà la sala anche dopo il riavvio.</p><button class="button" id="copy-address"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#copy"></use></svg>Copia indirizzo</button></div>';
+        addresses.append(section);
+        const field = $("#pair-address");
+        urls.forEach((url) => field.add(new Option(url, url)));
+        if (urls.includes(selected)) field.value = selected;
+        const update = () =>
+          ($("#pair-qr").src =
+            "/api/studio/qr?address=" + encodeURIComponent(field.value));
+        field.onchange = update;
+        update();
+        $("#copy-address").onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(field.value);
+            notice("Indirizzo copiato.");
+          } catch {
+            notice("Indirizzo da copiare: " + field.value);
+          }
+        };
+      }
     }
+    showAddresses();
     const devices = document.createElement("section");
     devices.className = "paired-devices";
     devices.innerHTML =
@@ -142,6 +160,55 @@ boot(async (data, access) => {
       "</strong>.</p>";
     $("#storage-tools").hidden = true;
   }
+  if (access.local) {
+    const { devices, output } = await api("sound");
+    $("#sound-config").hidden = false;
+    $("#output").add(new Option("Predefinita di Windows", ""));
+    for (const d of devices || []) $("#output").add(new Option(d.Name, d.ID));
+    if (output.Device && !(devices || []).some((d) => d.ID === output.Device))
+      $("#output").add(new Option("Uscita scollegata", output.Device));
+    $("#output").value = output.Device;
+    $("#reference").append(
+      stepper(
+        "Volume di riferimento",
+        output.Volume,
+        0,
+        100,
+        "Volume %",
+        (v) => (output.Volume = v),
+      ),
+    );
+    $("#courtesy").value = output.Courtesy;
+    $("#on-fail").checked = output.UseCourtesy;
+    for (const b of [$("#tone"), $("#save-sound")])
+      b.onclick = () =>
+        action(b, async () => {
+          const test = b.id === "tone";
+          const c = {
+            ...output,
+            Device: $("#output").value,
+            Courtesy: $("#courtesy").value,
+            UseCourtesy: $("#on-fail").checked,
+          };
+          if (
+            c.Device !== output.Device &&
+            !(await confirmAction(
+              "Cambiare uscita audio?",
+              $("#output").selectedOptions[0].textContent,
+              "Conferma uscita",
+              "volume",
+            ))
+          )
+            return;
+          await api("sound", { Output: c, Action: test ? "test" : "save" });
+          if (!test) Object.assign(output, c);
+          notice(
+            test
+              ? "Prova conclusa. Verifica di aver sentito il segnale."
+              : "Impostazioni della sala salvate.",
+          );
+        });
+  }
   const screens = await api("studio/displays");
   $("#screens").innerHTML =
     '<option value="">Schermo principale di Windows</option>' +
@@ -198,4 +265,5 @@ boot(async (data, access) => {
     e.preventDefault();
     action(e.submitter, () => authorize($("#root-path").value));
   };
+  await engine();
 });

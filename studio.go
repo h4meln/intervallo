@@ -24,6 +24,8 @@ var studioFiles embed.FS
 type route struct{ Title, View, Module, Nav string }
 
 var routes = map[string]route{
+	"/libreria":           {"Libreria", "assets", "assets", "assets"},
+	"/sale":               {"Le mie sale", "rooms", "rooms", "rooms"},
 	"/":                   {"Panoramica", "home", "home", "home"},
 	"/progetti":           {"Proiezioni", "library", "library", "library"},
 	"/prepara/film":       {"Scegli il film", "film", "wizard", "library"},
@@ -175,6 +177,9 @@ func (c Config) projects() []Project {
 	return list
 }
 func (app *App) storeProject(p Project) error {
+	return app.archive(p, true)
+}
+func (app *App) archive(p Project, selectRoom bool) error {
 	next := app.config
 	list := next.projects()
 	i := slices.IndexFunc(list, func(q Project) bool { return q.ID == p.ID })
@@ -184,7 +189,9 @@ func (app *App) storeProject(p Project) error {
 		list[i] = p
 	}
 	next.Library = list
-	next.Project = p
+	if selectRoom {
+		next.Project = p
+	}
 	return app.save(next)
 }
 
@@ -421,10 +428,10 @@ func (app *App) studioAPI(w http.ResponseWriter, r *http.Request, local bool) bo
 // rechecks the live state and the editor revision immediately before commit.
 func (app *App) verifyAndSave(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		Project      Project
-		Base         string
-		DraftID      string
-		SelectedOnly bool
+		Project                   Project
+		Base                      string
+		DraftID                   string
+		SelectedOnly, ArchiveOnly bool
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&input); err != nil {
 		reject(w, 400, errors.New("Progetto non leggibile."))
@@ -438,38 +445,20 @@ func (app *App) verifyAndSave(w http.ResponseWriter, r *http.Request) {
 	p.DraftEmptySequence = false
 	app.Lock()
 	catalog := app.catalog()
-	screen := app.config.Display
+	screen, out, live := app.config.Display, app.config.Output, app.running()
 	app.Unlock()
-	if err := catalog.validateForSave(p); err != nil {
-		reject(w, 400, err)
-		return
-	}
-	if _, err := chooseDisplay(screen); err != nil {
-		reject(w, 400, err)
-		return
-	}
-	film, err := catalog.resolve(p.Film)
-	if err != nil {
-		reject(w, 400, err)
-		return
-	}
-	lengthMS, err := durationMS(film)
-	if err != nil {
-		reject(w, 400, fmt.Errorf("Verifica del film: %w", err))
-		return
-	}
-	if lengthMS <= p.cutMS() {
-		reject(w, 400, errors.New("Lo stacco deve precedere la fine del film."))
-		return
-	}
-	if r.URL.Path == "/api/studio/check" {
-		answer(w, map[string]int{"length": (lengthMS + 999) / 1000})
+	report := catalog.inspect(r.Context(), p, screen, out, live)
+	if r.URL.Path == "/api/studio/check" || report.Error != "" {
+		if report.Error != "" {
+			w.WriteHeader(400)
+		}
+		answer(w, report)
 		return
 	}
 	app.Lock()
 	defer app.Unlock()
-	if app.running() {
-		reject(w, 409, errors.New("Ferma prima la proiezione in corso."))
+	if screen != app.config.Display || out != app.config.Output || app.running() && (!input.ArchiveOnly || p.ID != "" && app.show().ID == p.ID) {
+		reject(w, 409, errors.New("La sala è occupata o le uscite sono cambiate. Salva una scheda diversa senza selezionarla."))
 		return
 	}
 	if input.SelectedOnly && (p.ID == "" || p.ID != app.config.Project.ID) {
@@ -504,7 +493,7 @@ func (app *App) verifyAndSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := app.storeProject(p); err != nil {
+	if err := app.archive(p, !input.ArchiveOnly); err != nil {
 		reject(w, 500, err)
 		return
 	}

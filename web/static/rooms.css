@@ -1,0 +1,500 @@
+/* Le mie sale */
+#rooms-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+}
+#rooms-status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: #549765;
+  box-shadow: 0 0 0 4px #5497651a;
+  margin-left: 3px;
+}
+#rooms-status.warning::before {
+  background: #db8746;
+  box-shadow: 0 0 0 4px #db874619;
+}
+.rooms-heading .room-sound {
+  display: flex;
+  justify-content: flex-start;
+  background: var(--paper);
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 13px 17px;
+}
+.room-sound > .icon {
+  color: var(--accent);
+}
+.room-sound > span:first-of-type {
+  flex: 1;
+}
+.room-sound .switch-track {
+  margin-left: 10px;
+}
+#rooms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 324px), 1fr));
+  gap: var(--gap);
+  margin: 0 0 var(--gap);
+}
+#rooms:has(> :nth-child(4):last-child) {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(324px, 45%)), 1fr)
+  );
+}
+.hall-card {
+  --base: #301c1d;
+  --mid: #6f332b;
+  --glow: #ffa953;
+  --trim: #ffdfaa;
+  min-width: 0;
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  background: var(--base);
+  border-radius: 17px;
+  box-shadow:
+    0 3px 6px #16141110,
+    0 1px 2px #16141112;
+}
+.hall-card[data-portrait="foulard"] {
+  --base: #0e2429;
+  --mid: #14494d;
+  --glow: #6bdec2;
+  --trim: #c0ece4;
+}
+.hall-card[data-portrait="fiocco"] {
+  --base: #301728;
+  --mid: #663045;
+  --glow: #ff9e65;
+  --trim: #ffd2b5;
+}
+.hall-card[data-portrait="cappello"] {
+  --base: #161e32;
+  --mid: #26446a;
+  --glow: #a2c2ec;
+  --trim: #d2e7fb;
+}
+.hall-link {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  isolation: isolate;
+  border-radius: inherit;
+  overflow: hidden;
+  min-height: 270px;
+  height: 100%;
+  color: #fff9ed;
+  text-align: left;
+  font-weight: 400;
+  --edge: clamp(18px, 5.8cqi, 31px);
+  padding: var(--edge);
+  background:
+    linear-gradient(90deg, var(--base) 0%, transparent 86%),
+    radial-gradient(ellipse 52% 92% at 87% 90%, var(--glow), transparent 90%),
+    linear-gradient(140deg, var(--base), var(--mid));
+}
+.hall-link:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background:
+    linear-gradient(90deg, var(--base) 0%, transparent 96%),
+    url(/static/sala.webp) 62% 36% / cover;
+  mix-blend-mode: luminosity;
+  opacity: 0.24;
+}
+.hall-link:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px #fff3da28;
+}
+.hall-link[href]:hover {
+  text-decoration: none;
+}
+.hall-link[href]:hover:after {
+  box-shadow: inset 0 0 0 2px #fff3da62;
+}
+.hall-portrait {
+  position: absolute;
+  right: -1.6%;
+  bottom: 0;
+  z-index: -1;
+  width: 49%;
+  height: 66%;
+  object-fit: contain;
+  object-position: 50% 100%;
+  user-select: none;
+  filter: drop-shadow(0 4px 12px #1009053b);
+}
+.hall-card:is([data-portrait="fiocco"], [data-portrait="cappello"])
+  .hall-portrait {
+  transform: translateY(2.45%);
+}
+.hall-state {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--trim);
+  background: #0b0c0c4d;
+  border: 1px solid #fff4e542;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  border-radius: 20px;
+  padding: 6px 11px;
+  max-width: calc(100% - 46px);
+}
+.hall-state strong {
+  font-weight: 650;
+}
+.hall-state span {
+  display: flex;
+}
+.hall-state .icon {
+  width: 16px;
+  height: 16px;
+}
+.hall-card:is([data-priority="1"], [data-priority="2"]) .hall-state {
+  background: #ffe3a2;
+  color: #4d2b00;
+}
+.hall-card:is(.offline, [data-priority="0"]) .hall-state {
+  background: #ffd5c8;
+  color: #772318;
+}
+.hall-card.offline .hall-link {
+  background: #232b2b;
+}
+.hall-card.offline img {
+  filter: grayscale(1);
+  opacity: 0.52;
+}
+.hall-copy {
+  width: 56%;
+  margin-block: 20px;
+  overflow-wrap: anywhere;
+}
+.hall-copy h2 {
+  font:
+    400 clamp(29px, 8.75cqi, 40px) / 1.04 Georgia,
+    serif;
+  letter-spacing: -0.043em;
+  text-wrap: balance;
+}
+.hall-title {
+  color: #fff9edd9;
+  margin: 9px 0 0;
+  line-height: 1.35;
+  font-size: 15px;
+}
+.hall-event {
+  font-size: 14px;
+  line-height: 1.38;
+  color: var(--trim);
+  font-weight: 650;
+  margin-top: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.hall-event:empty {
+  display: none;
+}
+.hall-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+}
+.hall-action {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 680;
+}
+.hall-action .icon {
+  width: 17px;
+  height: 17px;
+}
+.hall-foot small {
+  color: #fff9edbf;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.edit-portrait {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  height: 40px;
+  width: 40px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #ffffff47;
+  background: #ffffff0c;
+  color: #fff9ed;
+}
+.edit-portrait .icon {
+  width: 17px;
+}
+.edit-portrait:hover {
+  background: #fff9ed;
+  color: var(--base);
+}
+.edit-portrait:focus-visible {
+  outline-color: #fff9ed;
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .hall-action .icon:last-child {
+    transition: transform 0.18s ease;
+  }
+  .hall-link[href]:hover .hall-action .icon:last-child {
+    transform: translateX(4px);
+  }
+}
+@container (min-width:500px) {
+  .hall-link {
+    min-height: 290px;
+  }
+  .hall-portrait {
+    height: 66%;
+    width: 40%;
+    right: 1%;
+  }
+  .hall-copy {
+    width: 58%;
+  }
+  .hall-foot {
+    gap: 7px;
+  }
+  .hall-action {
+    font-size: 15px;
+  }
+  .edit-portrait {
+    top: 20px;
+    right: 20px;
+  }
+}
+@container (min-width:740px) {
+  .hall-link {
+    --edge: 36px;
+    min-height: 310px;
+  }
+  .hall-link:before {
+    opacity: 0.42;
+    background-position: center 55%;
+  }
+  .hall-portrait {
+    height: 70%;
+    width: 35%;
+    right: 6%;
+  }
+  .hall-foot {
+    flex-direction: row;
+    align-items: center;
+    gap: 15px;
+  }
+  .hall-copy h2 {
+    font-size: clamp(42px, 5.4cqi, 55px);
+  }
+  .hall-title {
+    font-size: 18px;
+  }
+  .hall-event {
+    font-size: 16px;
+  }
+  .hall-action {
+    background: #fff8eb;
+    color: var(--base);
+    padding: 11px 16px;
+    border-radius: 9px;
+  }
+}
+#manage {
+  padding: 0;
+}
+#manage summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 650;
+}
+#manage summary::-webkit-details-marker {
+  display: none;
+}
+#manage > summary {
+  padding: 18px var(--pad);
+  font-size: 16px;
+  border-radius: 13px;
+}
+#manage > summary .tile-icon {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 0;
+}
+#manage > summary > .icon {
+  margin-left: auto;
+  color: var(--muted);
+}
+#manage[open] > summary > .icon {
+  transform: rotate(180deg);
+}
+#manage :is(small, #invite-address) {
+  font-size: 13px;
+  display: block;
+  font-weight: 400;
+}
+#manage :is(strong, p, small, #https) {
+  overflow-wrap: anywhere;
+}
+.room-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--line);
+}
+.room-tools section {
+  padding: var(--pad);
+  min-width: 0;
+}
+.room-tools section + section {
+  border-left: 1px solid var(--line);
+}
+.room-tools h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 19px;
+}
+.room-tools h2 .icon {
+  color: var(--accent);
+}
+.room-tools p {
+  margin-top: 7px;
+  font-size: 14px;
+}
+@media (min-width: 761px) {
+  .room-tools section > p {
+    min-height: 3.06em;
+  }
+}
+.hall-link .hall-event:empty {
+  margin: 0;
+}
+@media (max-width: 365px) {
+  #portrait-form .actions .button {
+    flex: auto;
+  }
+}
+.room-tools :is(label, .button, #invitation) {
+  margin-top: 16px;
+}
+#invitation,
+#https {
+  border-radius: 11px;
+  padding: 15px;
+  background: var(--soft);
+}
+#invite-address,
+#invite-code,
+#https {
+  font-family: Consolas, monospace;
+}
+#invitation #invite-address {
+  font-size: 16px;
+}
+#coordinator-info {
+  font-size: 14px;
+  margin-top: 18px;
+}
+#coordinator-info summary {
+  color: var(--accent);
+}
+#https {
+  white-space: pre-line;
+  font-size: 13px;
+  margin-top: 12px;
+}
+#room-access {
+  padding: var(--pad);
+  border-top: 1px solid var(--line);
+}
+#peer-list > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+#peer-list img {
+  width: 44px;
+  height: 50px;
+  object-fit: contain;
+}
+#peer-list span {
+  flex: 1;
+  min-width: 0;
+}
+#portrait-form h3 {
+  margin-bottom: 5px;
+}
+#portrait-form .actions {
+  justify-content: flex-end;
+  gap: 8px;
+}
+#portrait-form p {
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  .rooms-heading .room-sound {
+    width: 100%;
+    padding: 10px 14px;
+  }
+  .room-tools {
+    grid-template-columns: 1fr;
+  }
+  .room-tools section + section {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  #manage > summary {
+    gap: 10px;
+    font-size: 15px;
+    padding: 15px;
+  }
+  #peer-list .button {
+    padding-inline: 10px;
+  }
+}
+@container (max-width:325px) {
+  .hall-action .icon:first-child {
+    display: none;
+  }
+  .hall-action {
+    font-size: 13px;
+  }
+  .hall-portrait {
+    width: 51%;
+    right: -2%;
+  }
+  .hall-copy {
+    width: 56%;
+  }
+  .hall-state {
+    font-size: 12px;
+  }
+}

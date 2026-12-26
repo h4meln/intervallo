@@ -9,6 +9,22 @@ import (
 	"time"
 )
 
+var livePreviews = make(chan struct{}, 3)
+
+// Keep scrubbing and thumbnail requests from monopolising the film disk.
+type pacedPreview struct{ file *os.File }
+
+func (p pacedPreview) Seek(offset int64, whence int) (int64, error) {
+	return p.file.Seek(offset, whence)
+}
+func (p pacedPreview) Read(b []byte) (int, error) {
+	n, err := p.file.Read(b[:min(len(b), 64<<10)])
+	if n > 0 {
+		time.Sleep(time.Second * time.Duration(n) / (6 << 20))
+	}
+	return n, err
+}
+
 // The same device cookie authorizes byte ranges and the rest of the remote controls.
 func (app *App) serveClip(w http.ResponseWriter, r *http.Request, local bool) {
 	if !local && !app.knownDevice(r) {
@@ -38,5 +54,21 @@ func (app *App) serveClip(w http.ResponseWriter, r *http.Request, local bool) {
 	w.Header().Set("Content-Type", mime.TypeByExtension(filepath.Ext(path)))
 	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(4 * time.Hour))
+	app.Lock()
+	live := app.running()
+	app.Unlock()
+	if live {
+		select {
+		case livePreviews <- struct{}{}:
+			defer func() { <-livePreviews }()
+		case <-r.Context().Done():
+			return
+		case <-time.After(time.Second):
+			http.Error(w, "Troppe anteprime durante la proiezione.", 429)
+			return
+		}
+		http.ServeContent(w, r, info.Name(), info.ModTime(), pacedPreview{file})
+		return
+	}
 	http.ServeContent(w, r, info.Name(), info.ModTime(), file)
 }

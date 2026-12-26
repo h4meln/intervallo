@@ -21,7 +21,7 @@ func (app *App) pairingCode(w http.ResponseWriter, r *http.Request, local bool) 
 		return
 	}
 	address := r.URL.Query().Get("address")
-	if !slices.Contains(app.localURLs, address) {
+	if !slices.Contains(app.addresses(), address) {
 		reject(w, 400, errors.New("Scegli un indirizzo della sala."))
 		return
 	}
@@ -33,13 +33,17 @@ func (app *App) pairingCode(w http.ResponseWriter, r *http.Request, local bool) 
 	w.Header().Set("Content-Type", "image/png")
 	_, _ = w.Write(data)
 }
-func (app *App) deviceCookieName() string {
+func (app *App) deviceCookieName(r *http.Request) string {
+	prefix := ""
+	if r.TLS != nil {
+		prefix = "__Secure-"
+	}
 	id := sha256.Sum256([]byte(app.configPath))
-	return fmt.Sprintf("intervallo-device-%x", id[:8])
+	return prefix + fmt.Sprintf("intervallo-device-%x", id[:8])
 }
 
 func (app *App) deviceKey(r *http.Request) string {
-	c, err := r.Cookie(app.deviceCookieName())
+	c, err := r.Cookie(app.deviceCookieName(r))
 	if err != nil || len(c.Value) != 64 {
 		return ""
 	}
@@ -58,9 +62,9 @@ func (app *App) knownDevice(r *http.Request) bool {
 const untilRevoked int64 = -1
 
 func validAssociation(expiry int64) bool { return expiry == untilRevoked || expiry > time.Now().Unix() }
-func (app *App) rememberBrowser(w http.ResponseWriter, value string) {
+func (app *App) rememberBrowser(w http.ResponseWriter, r *http.Request, value string) {
 	const age = 365 * 24 * 60 * 60
-	http.SetCookie(w, &http.Cookie{Name: app.deviceCookieName(), Value: value, Path: "/api/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: age, Expires: time.Now().Add(age * time.Second)})
+	http.SetCookie(w, &http.Cookie{Name: app.deviceCookieName(r), Value: value, Path: "/api/", Secure: r.TLS != nil, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: age, Expires: time.Now().Add(age * time.Second)})
 }
 func (app *App) pairDevice(w http.ResponseWriter, r *http.Request) {
 	var input struct{ Name string }
@@ -103,6 +107,6 @@ func (app *App) pairDevice(w http.ResponseWriter, r *http.Request) {
 		reject(w, 500, errors.New("Impossibile salvare il dispositivo."))
 		return
 	}
-	app.rememberBrowser(w, value)
+	app.rememberBrowser(w, r, value)
 	answer(w, map[string]bool{"ok": true})
 }

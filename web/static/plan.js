@@ -29,7 +29,7 @@ export function moveSegment(p, from, to) {
   order.splice(from, 1);
   order.splice(to, 0, moved);
   const split = order.indexOf(null);
-  if (split === order.length - 1)
+  if (p.BreakMode !== "none" && split === order.length - 1)
     throw new Error("Conserva almeno un contenuto nell’intervallo.");
   if (split > 128 || order.length - split - 1 > 128)
     throw new Error("Puoi inserire fino a 128 contenuti per sezione.");

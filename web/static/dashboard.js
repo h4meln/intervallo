@@ -40,7 +40,11 @@ export function tiles(data, access, { grip } = {}) {
       icon("film") +
       fileName(baseName(p.Film)) +
       '</p><dl class="show-stats"><div><dt>Stacco del film</dt><dd>' +
-      duration(p.Cut) +
+      (p.BreakMode === "none"
+        ? "Nessuno"
+        : p.BreakMode === "manual"
+          ? "Su comando"
+          : duration(p.Cut)) +
       "</dd></div><div><dt>Intervallo programmato</dt><dd>" +
       duration(intervalDuration(p)) +
       "</dd></div></dl>" +
@@ -55,7 +59,10 @@ export function tiles(data, access, { grip } = {}) {
       );
     const plan = structuredClone(p);
     if (!playing) editSequence(plan);
-    const editable = !playing && (plan.Sequence?.length || plan.LeadIn?.length);
+    const editable =
+      !playing &&
+      p.BreakMode !== "none" &&
+      (plan.Sequence?.length || plan.LeadIn?.length);
     return (
       (editable
         ? '<p class="tile-hint">Trascina i contenuti dell’intervallo per cambiare l’ordine.</p>'

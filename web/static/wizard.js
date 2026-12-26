@@ -1,10 +1,14 @@
 import {
   $,
+  esc,
+  confirmAction,
+  cutMS,
+  timedBreak,
+  precise,
   icon,
   boot,
   api,
   action,
-  active,
   duration,
   baseName,
   fileName,
@@ -42,6 +46,65 @@ function nextForm(handler) {
   };
 }
 async function filmPage() {
+  let scanned;
+  async function tracks() {
+    const file = project.Film;
+    if (!file || file === scanned) return;
+    scanned = file;
+    $(".track-panel").hidden = false;
+    try {
+      const result = await api(
+        "assets/tracks?path=" + encodeURIComponent(file),
+      );
+      if (scanned !== file) return;
+      for (const [id, key, label, items] of [
+        ["#track", "AudioTrack", "Predefinita", result.audio],
+        ["#sub", "Subtitle", "Disattivati", result.subs],
+      ]) {
+        const el = $(id);
+        el.replaceChildren(
+          new Option(label, ""),
+          ...(items || []).map((t) => new Option(t.Name, t.ID)),
+        );
+        el.value = project[key] ?? "";
+        el.onchange = () => {
+          if (el.value === "") delete project[key];
+          else project[key] = Number(el.value);
+          persist();
+        };
+        if (el.value === "") delete project[key];
+      }
+      $("#tracks-note").textContent = result.audio?.length
+        ? "In uso anche alla ripresa"
+        : "Nessuna traccia audio rilevata";
+    } catch (e) {
+      $("#tracks-note").textContent = e.message;
+    }
+  }
+  for (const b of document.querySelectorAll("[data-mode]"))
+    b.onclick = () => {
+      project.BreakMode = b.dataset.mode;
+      if (!timedBreak(project)) delete project.ResumeAtMS;
+      paint();
+      persist();
+    };
+  $("#same-cut").onchange = () => {
+    if ($("#same-cut").checked) delete project.ResumeAtMS;
+    else project.ResumeAtMS = cutMS(project);
+    paint();
+    persist();
+  };
+  $("#resume-scene").onclick = () =>
+    findScene(
+      project,
+      (ms) => {
+        project.ResumeAtMS = ms;
+        persist();
+        paint();
+      },
+      true,
+    );
+
   function paintCover() {
     picture($(".film-source"), project.Cover);
     picture($("#cover-preview"), project.Cover || "");
@@ -72,7 +135,32 @@ async function filmPage() {
     persist();
   };
   function paint() {
-    $("#find-scene").hidden = !project.Film;
+    tracks();
+    const mode = project.BreakMode || "programmed";
+    for (const b of document.querySelectorAll("[data-mode]"))
+      b.setAttribute("aria-pressed", b.dataset.mode === mode);
+    $("#mode-info").textContent = {
+      programmed: "Il film si fermerà al punto scelto.",
+      manual:
+        "Avvia la pausa dal telecomando. Il film ripartirà dal punto effettivo.",
+      none: "Film senza interruzioni. Puoi comunque aggiungere contenuti prima del film.",
+    }[mode];
+    $(".film-cut fieldset").hidden = !timedBreak(project);
+    $("#find-scene").hidden = $("#resume-block").hidden =
+      !project.Film || !timedBreak(project);
+    $("#resume-scene").hidden = $("#same-cut").checked =
+      project.ResumeAtMS == null;
+    $("#resume-scene").innerHTML =
+      icon("target") +
+      "Ripresa · " +
+      precise(project.ResumeAtMS ?? cutMS(project));
+    const diff = (project.ResumeAtMS ?? cutMS(project)) - cutMS(project);
+    $("#resume-info").textContent = diff
+      ? (diff > 0 ? "Si saltano " : "Si rivedono ") +
+        Math.abs(diff) / 1000 +
+        " s di film"
+      : "";
+
     $("#film-name").innerHTML = project.Film
       ? fileName(baseName(project.Film))
       : "Scegli un film";
@@ -102,6 +190,10 @@ async function filmPage() {
       project.CutMillis = 0;
       $("#cut-detail").textContent = "";
       project.Cut = n;
+      $("#resume-info").textContent =
+        project.ResumeAtMS == null
+          ? ""
+          : "Ripresa a " + precise(project.ResumeAtMS);
       persist();
     });
   }
@@ -119,6 +211,11 @@ async function filmPage() {
       if (!entry) return;
       const previous = project.Film;
       project.Film = entry.Path;
+      if (previous !== entry.Path) {
+        delete project.AudioTrack;
+        delete project.Subtitle;
+        delete project.ResumeAtMS;
+      }
       draft.length = 0;
       if (
         !project.Name ||
@@ -160,65 +257,152 @@ async function filmPage() {
     if (!project.Film) throw new Error("Scegli il film da proiettare.");
     if (
       !project.Name.trim() ||
-      (project.Cut <= 0 && !project.CutMillis) ||
-      project.Cut > 86400 ||
-      (draft.length && project.Cut >= draft.length)
+      (timedBreak(project) &&
+        ((project.Cut <= 0 && !project.CutMillis) ||
+          project.Cut > 86400 ||
+          (draft.length && project.Cut >= draft.length)))
     )
       throw new Error(
         "Scegli uno stacco dopo l’inizio e prima della fine del film.",
       );
+    if (!(await approveSkip())) return;
     persist();
     location.assign("/prepara/intervallo");
   });
 }
-async function reviewPage() {
+async function approveSkip() {
+  const diff = (project.ResumeAtMS ?? cutMS(project)) - cutMS(project);
+  if (
+    !timedBreak(project) ||
+    !(diff > 0) ||
+    draft.approved === project.ResumeAtMS + "-" + diff
+  )
+    return true;
+  if (
+    !(await confirmAction(
+      "Saltare " + diff / 1000 + " secondi?",
+      "Alla ripresa il pubblico non vedrà il tratto tra " +
+        precise(cutMS(project)) +
+        " e " +
+        precise(project.ResumeAtMS) +
+        ".",
+      "Conferma salto",
+      "forward",
+    ))
+  )
+    return false;
+  draft.approved = project.ResumeAtMS + "-" + diff;
+  persist();
+  return true;
+}
+async function reviewPage(data) {
+  const occupied = data.live.Protected;
+  $("#finish").hidden = occupied;
+  if (occupied)
+    notice("Diretta in corso. Puoi salvare un’altra proiezione in archivio.");
+  function showReport(r) {
+    $("#checks").replaceChildren();
+    for (const i of r.Items || []) {
+      const row = document.createElement("div");
+      row.className = "check-result " + i.Severity;
+      row.innerHTML =
+        icon(
+          i.Severity === "ok"
+            ? "check"
+            : i.Severity === "warning"
+              ? "alert"
+              : "shield",
+        ) +
+        "<div><strong>" +
+        esc(i.Label) +
+        "</strong><small>" +
+        esc(i.File ? baseName(i.File) + " · " : "") +
+        esc(i.Reason) +
+        " " +
+        esc(i.Remedy) +
+        "</small></div>";
+      if (i.Network || (i.Severity === "error" && i.File)) {
+        const b = document.createElement("button");
+        b.className = "button subtle";
+        b.innerHTML = i.Network
+          ? icon("copy") + "Copia in sala"
+          : icon("folder") + "Sostituisci";
+        b.onclick = () =>
+          action(b, async () => {
+            const entry = i.Network
+              ? await api("assets", { Action: "copy", File: i.File })
+              : await pickFile(
+                  i.File.match(/\.(png|jpe?g|bmp|webp)$/i) ? "image" : "video",
+                  "Sostituisci contenuto",
+                );
+            if (!entry) return;
+            if (project.Film === i.File && !i.Network) {
+              delete project.AudioTrack;
+              delete project.Subtitle;
+            }
+            for (const k of ["Film", "Opening", "Closing", "Loop"])
+              if (project[k] === i.File) project[k] = entry.Path;
+            for (const v of [
+              ...(project.LeadIn || []),
+              ...(project.Sequence || []),
+            ])
+              if (v.File === i.File) v.File = entry.Path;
+            persist();
+            $("#rundown").innerHTML = runList(project);
+            await check();
+          });
+        row.append(b);
+      }
+      $("#checks").append(row);
+    }
+    $("#checks").insertAdjacentHTML(
+      "beforeend",
+      "<small>Verifica a campione. Non controlla ogni fotogramma.</small>",
+    );
+  }
+
   $("#project-name").textContent = project.Name;
   $("#rundown").innerHTML = runList(project);
   async function check() {
-    $("#check").disabled = $("#finish").disabled = true;
+    $("#save-only").disabled =
+      $("#check").disabled =
+      $("#finish").disabled =
+        true;
+    $("#checks").setAttribute("aria-busy", "true");
     $("#checks").textContent =
       "Controllo dei file, del punto di stacco e dello schermo…";
     try {
-      const { length } = await api("studio/check", { Project: project });
-      $("#checks").innerHTML =
-        '<ul class="checklist">' +
-        [
-          "Film leggibile · " + duration(length),
-          "Cartelli e contenuti disponibili",
-          "Punto di stacco valido",
-          "Schermo di proiezione disponibile",
-        ]
-          .map((t) => "<li>" + icon("check") + t + "</li>")
-          .join("") +
-        "</ul>";
-      $("#finish").disabled = false;
+      const report = await api("studio/check", { Project: project });
+      showReport(report);
+      $("#save-only").disabled = $("#finish").disabled = false;
     } catch (e) {
-      $("#checks").textContent = e.message;
+      if (e.report?.Items) showReport(e.report);
+      else $("#checks").textContent = e.message;
     } finally {
+      $("#checks").setAttribute("aria-busy", "false");
       $("#check").disabled = false;
     }
   }
   $("#check").onclick = check;
-  $("#finish").onclick = (e) =>
-    action(e.currentTarget, async () => {
-      await api("studio/save", {
-        Project: project,
-        Base: draft.base,
-        DraftID: draft.id,
+  for (const b of [$("#finish"), $("#save-only")])
+    b.onclick = (e) =>
+      action(e.currentTarget, async () => {
+        if (!(await approveSkip())) return;
+        const only = b.id === "save-only";
+        await api("studio/save", {
+          ArchiveOnly: only,
+          Project: project,
+          Base: draft.base,
+          DraftID: draft.id,
+        });
+        finishDraft(draft);
+        location.assign(only ? "/progetti" : "/diretta");
       });
-      finishDraft(draft);
-      location.assign("/diretta");
-    });
   await check();
 }
 boot(async (data) => {
   const view = document.body.dataset.view;
-  if (active(data.state)) {
-    notice("La proiezione è in corso. Apri il telecomando per controllarla.");
-    $("#wizard-form")?.setAttribute("inert", "");
-    $("#finish")?.setAttribute("disabled", "");
-    return;
-  }
+
   $("#wizard-form")?.removeAttribute("inert");
   const fresh = new URLSearchParams(location.search).has("nuova");
   if (fresh) {
@@ -236,16 +420,18 @@ boot(async (data) => {
   project = draft.p;
   project.Cards ??= {};
   const saveDraft = $("#save-draft");
-  saveDraft.hidden = !!project.ID && !project.DraftStep;
+  const copyDraft = !!project.ID && !project.DraftStep;
+  saveDraft.hidden = false;
+  if (copyDraft) saveDraft.innerHTML = icon("copy") + "Salva copia in bozza";
   saveDraft.onclick = (e) =>
     action(e.currentTarget, async () => {
       const form = $("#wizard-form") || $("#finish").parentElement;
       form.inert = true;
       try {
         await api("studio/draft", {
-          Project: project,
+          Project: copyDraft ? { ...project, ID: "" } : project,
           DraftID: draft.id,
-          Base: draft.base,
+          Base: copyDraft ? "" : draft.base,
           Step: view,
         });
         finishDraft(draft);
@@ -258,7 +444,7 @@ boot(async (data) => {
     view !== "film" &&
     (!project.Film ||
       !project.Name.trim() ||
-      (project.Cut <= 0 && !project.CutMillis))
+      (timedBreak(project) && project.Cut <= 0 && !project.CutMillis))
   ) {
     location.replace("/prepara/film");
     return;
@@ -266,5 +452,5 @@ boot(async (data) => {
   if (view === "film") await filmPage();
   else if (view === "interval")
     intervalPage(project, data.appearance.Room, persist, nextForm);
-  else await reviewPage();
+  else await reviewPage(data);
 });

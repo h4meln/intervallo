@@ -280,7 +280,7 @@
   border-color: var(--accent);
 }
 input[type="radio"],
-input[type="checkbox"] {
+input[type="checkbox"]:not([role="switch"]) {
   appearance: none;
   display: inline-grid;
   place-items: center;
@@ -294,14 +294,14 @@ input[type="checkbox"] {
 input[type="radio"]:checked {
   border: 5px solid var(--accent);
 }
-input[type="checkbox"] {
+input[type="checkbox"]:not([role="switch"]) {
   border-radius: 5px;
 }
-input[type="checkbox"]:checked {
+input[type="checkbox"]:not([role="switch"]):checked {
   background: var(--accent);
   border-color: var(--accent);
 }
-input[type="checkbox"]:checked::after {
+input[type="checkbox"]:not([role="switch"]):checked::after {
   content: "";
   width: 8px;
   height: 4px;
@@ -392,7 +392,7 @@ select {
 }
 @media (forced-colors: active) {
   input[type="radio"],
-  input[type="checkbox"],
+  input[type="checkbox"]:not([role="switch"]),
   select {
     appearance: auto;
   }

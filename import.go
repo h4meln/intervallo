@@ -20,6 +20,13 @@ func (app *App) importMedia(w http.ResponseWriter, r *http.Request) {
 		reject(w, 400, errors.New("Scegli un file video o immagine supportato."))
 		return
 	}
+	app.Lock()
+	live := app.running()
+	app.Unlock()
+	if live && (r.ContentLength < 0 || r.ContentLength > 16<<20) {
+		reject(w, 409, errors.New("In diretta puoi collegare un file o importare fino a 16 MB."))
+		return
+	}
 	select {
 	case app.importSlot <- struct{}{}:
 		defer func() { <-app.importSlot }()

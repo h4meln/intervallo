@@ -13,11 +13,22 @@ import { tiles } from "./dashboard.js";
 import { grip, reorderList } from "./reorder.js";
 import { editSequence, moveSegment } from "./plan.js";
 boot((initial, access) => {
+  if (access.local)
+    setInterval(async () => {
+      try {
+        const a = await api("access");
+        if (JSON.stringify(a.urls) !== JSON.stringify(access.urls)) {
+          access.urls = a.urls;
+          previous = "";
+        }
+      } catch {}
+    }, 5000);
   let previous,
     saving = false;
   function render(data) {
     const signature = JSON.stringify([
       data.revision,
+      data.interrupted?.SessionID,
       data.state.Phase,
       data.state.Rehearsal,
       data.state.SegmentIndex,
@@ -57,6 +68,15 @@ boot((initial, access) => {
       $("#hero-title").textContent = "Riprendi la preparazione.";
       $("#hero-sub").textContent =
         draft.p.Name || "La tua bozza è pronta su questo dispositivo.";
+    }
+    if (data.interrupted) {
+      $("#hero-title").textContent =
+        "Recupera " + data.interrupted.Project.Name;
+      $("#hero-sub").textContent =
+        "Sessione interrotta · " +
+        phases[data.interrupted.State.Phase] +
+        " · Apri il telecomando per scegliere come riprendere.";
+      $("#hero-action").href = "/diretta";
     }
     const widgets = $("#widgets");
     widgets.innerHTML = tiles(data, access, { grip });

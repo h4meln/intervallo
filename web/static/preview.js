@@ -8,9 +8,9 @@ const stamp = (t) => {
   );
 };
 
-export function findScene(project, setCut) {
+export function findScene(project, setCut, resume = false) {
   const dialog = modal(
-    "Trova la scena nel film",
+    resume ? "Scegli il punto di ripresa" : "Trova la scena nel film",
     `
     <div class="scene-deck">
       <div class="scene-source">${icon("film")}${fileName(baseName(project.Film))}</div>
@@ -23,9 +23,9 @@ export function findScene(project, setCut) {
         <div class="scene-navigation"><div class="scale-choice" role="group" aria-label="Scala temporale"><button type="button" id="full-range" aria-pressed="true" disabled>Film intero</button><button type="button" id="zoom-range" aria-pressed="false" disabled>${icon("target")}Zoom 10 s</button></div><button type="button" id="midpoint" class="scene-mid" disabled>${icon("target")}Metà esatta</button></div>
       </div>
     </div>
-    <div class="cut-controls"><div class="fine-position"><span class="cut-label">Regola lo stacco</span><div class="nudge-group" role="group" aria-label="Sposta il punto di stacco"><button type="button" id="earlier" disabled>−1 s</button><button type="button" id="fine-earlier" disabled>−0,1 s</button><button type="button" id="fine-later" disabled>+0,1 s</button><button type="button" id="later" disabled>+1 s</button></div></div><button type="button" id="audition" class="button" disabled>${icon("test")}Prova gli ultimi 3 s</button></div>
+    <div class="cut-controls"><div class="fine-position"><span class="cut-label">${resume ? "Regola la ripresa" : "Regola lo stacco"}</span><div class="nudge-group" role="group" aria-label="Sposta il punto di stacco"><button type="button" id="earlier" disabled>−1 s</button><button type="button" id="fine-earlier" disabled>−0,1 s</button><button type="button" id="fine-later" disabled>+0,1 s</button><button type="button" id="later" disabled>+1 s</button></div></div><button type="button" id="audition" class="button" disabled>${icon("test")}Prova gli ultimi 3 s</button></div>
     <p id="preview-status" class="dialog-status" role="status">Apertura del film…</p>
-    <div class="scene-commit"><button type="button" class="button primary" id="use-frame" disabled>${icon("check")}Usa questo punto</button></div>`,
+    <div class="scene-commit"><button type="button" class="button primary" id="use-frame" disabled>${icon("check")}${resume ? "Riprendi da qui" : "Usa questo punto"}</button></div>`,
   );
   const video = $("#film-preview"),
     play = $("#scene-play"),
@@ -39,7 +39,9 @@ export function findScene(project, setCut) {
   const earlier = $("#earlier"),
     later = $("#later");
   const url = "/api/studio/clip?path=" + encodeURIComponent(project.Film);
-  let current = project.Cut + (project.CutMillis || 0) / 1000,
+  let current = resume
+      ? project.ResumeAtMS / 1000
+      : project.Cut + (project.CutMillis || 0) / 1000,
     length = 0,
     frames,
     zoom = false,
@@ -63,7 +65,7 @@ export function findScene(project, setCut) {
     time.textContent = value;
     scrub.setAttribute("aria-valuetext", value);
     const cut = auditionEnd ?? current;
-    use.disabled = cut < 0.001 || cut >= length;
+    use.disabled = (!resume && cut < 0.001) || cut >= length;
     earlier.disabled = !length || current <= 0;
     later.disabled = !length || current >= length - 0.001;
     mid.disabled = !length;
