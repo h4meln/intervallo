@@ -34,11 +34,12 @@ class Room:
             self.process.terminate()
             self.process.wait()
 
-    def api(self, path, body=None, expect=200):
+    def api(self, path, body=None, expect=200, headers=None):
         req = urllib.request.Request(
             self.url + "/api/" + path,
             data=None if body is None else json.dumps(body).encode(),
-            headers={"Origin": self.url, "X-Intervallo": "1", "Content-Type": "application/json"},
+            headers={"Origin": self.url, "X-Intervallo": "1", "Content-Type": "application/json",
+                     **(headers or {})},
         )
         try:
             with client.open(req, timeout=65) as res:

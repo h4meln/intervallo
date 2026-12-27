@@ -976,7 +976,7 @@ try {
     });
     await run("window.scrollTo(0,0)");
     await wait(
-      "document.documentElement.scrollWidth<=innerWidth && (()=>{const a=document.querySelector('#retry-action button').getBoundingClientRect(),b=document.querySelector('.remote-page-actions a').getBoundingClientRect();return Math.abs(a.top-b.top)<5 && a.right<=b.left})()",
+      "document.documentElement.scrollWidth<=innerWidth && (()=>{const a=document.querySelector('#retry-action button').getBoundingClientRect(),b=document.querySelector('.remote-page-actions #full-action button').getBoundingClientRect();return Math.abs(a.top-b.top)<5 && a.right<=b.left})()",
     );
     if (width === 390) await screen("04c-ripeti-prova");
   }

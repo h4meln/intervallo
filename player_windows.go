@@ -116,34 +116,50 @@ func (e *Engine) option(media uintptr, value string) {
 }
 
 func durationMS(path string) (int, error) {
+	ms, _, _, err := mediaInfo(path, false)
+	return ms, err
+}
+
+func scanTracks(path string) ([]Track, []Track) {
+	_, audio, subtitles, _ := mediaInfo(path, true)
+	return audio, subtitles
+}
+
+// Read the duration and requested tracks from one LibVLC parse. Track
+// selection also works for a stream without a known duration.
+func mediaInfo(path string, withTracks bool) (int, []Track, []Track, error) {
 	e, err := loadEngine()
 	if err != nil {
-		return 0, err
+		return 0, nil, nil, err
 	}
 	media := e.media(path)
 	if media == 0 {
-		return 0, errors.New("LibVLC non riesce a leggere il file.")
+		return 0, nil, nil, errors.New("LibVLC non riesce a leggere il file.")
 	}
 	defer e.call("media_release", media)
 	if int32(e.call("media_parse_with_options", media, 1, 4000)) != 0 {
-		return 0, errors.New("Durata non disponibile.")
+		return 0, nil, nil, errors.New("Durata non disponibile.")
 	}
 	defer e.call("media_parse_stop", media)
 	until := time.Now().Add(4500 * time.Millisecond)
 	for time.Now().Before(until) {
 		switch e.call("media_get_parsed_status", media) {
 		case 4:
+			var audio, subtitles []Track
+			if withTracks {
+				audio, subtitles = e.languages(media)
+			}
 			ms := int64(e.call("media_get_duration", media))
 			if ms > 0 {
-				return int(ms), nil
+				return int(ms), audio, subtitles, nil
 			}
-			return 0, errors.New("Durata non disponibile.")
+			return 0, audio, subtitles, errors.New("Durata non disponibile.")
 		case 1, 2, 3:
-			return 0, errors.New("Durata non disponibile.")
+			return 0, nil, nil, errors.New("Durata non disponibile.")
 		}
-		time.Sleep(60 * time.Millisecond)
+		time.Sleep(15 * time.Millisecond)
 	}
-	return 0, errors.New("Durata non disponibile.")
+	return 0, nil, nil, errors.New("Durata non disponibile.")
 }
 
 type Screen struct {

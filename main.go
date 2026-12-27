@@ -73,6 +73,7 @@ type State struct {
 }
 type App struct {
 	runtimeState
+	liveSignal       stateSignal
 	updates          updateChecker
 	hub              *Coordinator
 	port             int
@@ -199,7 +200,7 @@ func (app *App) save(next Config) error {
 		app.taken = false
 		app.duration = 0
 		app.positionMS = 0
-		app.version++
+		app.advanceVersion()
 	}
 	app.config = next
 	if iconChanged && app.vlc != nil {
@@ -360,6 +361,7 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	switch r.Method + " " + r.URL.Path {
 	case "GET /api/status":
+		app.watchLive(r, false)
 		app.Lock()
 		roots := []string{}
 		for _, root := range app.config.Roots {

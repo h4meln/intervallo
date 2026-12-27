@@ -72,12 +72,17 @@ function connection(lost = false, details) {
 function fromSnapshot(live) {
   return {...live,live,revision:live.Revision,interrupted:live.Interrupted};
 }
-async function refresh() {
+async function refresh(follow = false) {
   const n = ++request;
+  const headers = follow ? {
+    "X-Intervallo-Version": String(latest.live.Version),
+    "X-Intervallo-Room": latest.live.RoomID,
+  } : {};
   try {
     let data;
     if (room) {
       const r = await api("rooms", undefined, {
+        headers,
         signal: AbortSignal.timeout(3600),
       });
       if (n !== request) return;
@@ -102,7 +107,7 @@ async function refresh() {
         return;
       }
       data = fromSnapshot(v.Data);
-    } else data = await api("status");
+    } else data = await api("status", undefined, {headers});
     if (n !== request) return;
 
     last = Date.now();
@@ -114,6 +119,17 @@ async function refresh() {
       if (room) alerts?.lost();
     }
   }
+}
+function acceptSnapshot(live, expected) {
+  if (!live?.state || !live?.project || live.RoomID !== expected.RoomID) return false;
+  // A poll already in flight must not put the previous button back.
+  request++;
+  if (live.Sequence >= latest.live.Sequence) {
+    last = Date.now();
+    paint(fromSnapshot(live));
+    connection();
+  }
+  return true;
 }
 function point(ms) {
   return new Promise((resolve) => {
@@ -396,14 +412,12 @@ function controlButton(host, command, label, style, p, s) {
     busy = true;
     connection();
     notice("");
+    const preparing = ["start", "recover", "restart", "point", "test", "full"].includes(cmd);
     const loading = setTimeout(() => {
       $("#room-strip").setAttribute("aria-busy", "true");
-      if (
-        ["start", "recover", "restart", "point", "test", "full"].includes(cmd)
-      )
-        $("#room-strip").classList.add("preparing");
+      if (preparing) $("#room-strip").classList.add("preparing");
       b.setAttribute("aria-busy", "true");
-    }, 350);
+    }, preparing ? 150 : 350);
     try {
       const result = await api(room ? "rooms/" + room + "/control" : "control", {
         ...commandFor(latest.live, cmd),
@@ -412,13 +426,13 @@ function controlButton(host, command, label, style, p, s) {
       // Both endpoints acknowledge the actual post-command state. Invalidate
       // older polls rather than waiting for another trip through the network.
       const live = room ? result : result.live;
-      if (live?.RoomID === l.RoomID && live?.state && live?.project) {
-        request++;
-        last = Date.now();
-        if (live.Sequence >= latest.live.Sequence) paint(fromSnapshot(live));
-        connection();
-      } else await refresh();
+      if (!acceptSnapshot(live, l)) await refresh();
     } catch (e) {
+      if (cmd === "next" && e.report?.code === "step_advanced" &&
+          acceptSnapshot(e.report.live, l)) {
+        toast(e.message, {key:"advanced-step",type:"info",glyph:"next",timeout:2600});
+        return;
+      }
       notice(
         e.report
           ? e.message
@@ -876,19 +890,27 @@ boot(async (data, access) => {
     last = Date.now();
     connection();
   }
-  let pending = false;
+  let pending = false, timer;
   const tick = async () => {
     if (pending) return;
+    clearTimeout(timer);
     pending = true;
+    const follow = !!latest?.live.Protected && !!latest.live.Version && !offline && !document.hidden;
+    const version = latest?.live.Version;
+    const started = performance.now();
     try {
-      await refresh();
+      await refresh(follow);
     } finally {
       pending = false;
+      // Re-arm as soon as the server reports a transition. Keep the usual
+      // cadence while idle, disconnected or using an older host.
+      const updated = latest?.live.Version !== version;
+      const delay = !offline && (updated || (follow && performance.now()-started > 40)) ? 15 : 800;
+      timer = setTimeout(tick, delay);
     }
   };
   setInterval(() => {
     if (last && Date.now() - last > 4000) connection(true);
-    tick();
   }, 850);
   document.addEventListener("visibilitychange", () => {
     connection(true, false);

@@ -167,6 +167,23 @@ export async function checkDesign({
   await run(
     'fetch("/api/studio/demo",{method:"POST",headers:{"X-Intervallo":"1","Content-Type":"application/json"},body:"{}"}).then(r=>r.json())',
   );
+  await go("/diretta");
+  await wait("!!document.querySelector('.remote-page-actions #full-action [data-command=full]') && !!document.querySelector('#retry-action [data-command=test]')");
+  for (const [width, height] of [[1440,970],[390,844],[320,680]]) {
+    await size(width,height);
+    await fit();
+    await wait(`(() => {
+      const [test, full, change] = [...document.querySelectorAll(".remote-page-actions .button")].map(b => b.getBoundingClientRect());
+      return Math.abs(test.top-full.top)<5 && test.right<=full.left &&
+        (innerWidth<590 ? change.top>=full.bottom : change.left>=full.right);
+    })()`);
+    if (width !== 320) await screen(width===390 ? "telecomando-avvio-mobile" : "telecomando-avvio");
+  }
+  await click("#full-action button");
+  await wait("document.activeElement.id==='no' && document.querySelector('#yes').textContent.includes('Avvia prova')");
+  await click("#no");
+  await wait("!document.querySelector('#dialog').open");
+  await size(1440,970);
   await go("/libreria");
   await wait("!!document.querySelector('#shelf .empty-shelf')");
   await screen("design-assets");

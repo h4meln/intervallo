@@ -339,7 +339,7 @@
   align-items: center;
   justify-content: flex-end;
 }
-#retry-action:empty {
+#retry-action:empty, #full-action:empty {
   display: none;
 }
 @media (max-width: 720px) {
@@ -351,19 +351,27 @@
     min-height: 40px;
   }
 }
-@media (max-width: 380px) {
-  .remote-page-actions:has(#retry-action button) {
+@media (max-width: 590px) {
+  .remote-page-actions:has(#full-action button) {
     display: grid;
-    grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
+    grid-template-columns: repeat(2,minmax(0,1fr));
     width: 100%;
-    gap: 6px;
+    gap: 7px;
   }
-  .remote-page-actions:has(#retry-action button) .button {
+  .remote-page-actions:has(#full-action button) .button {
     width: 100%;
-    height: 44px;
+    min-height: 44px;
     gap: 5px;
-    padding: 5px;
+    padding: 6px;
     font-size: 13px;
+    line-height: 1.2;
+  }
+  .remote-page-actions:has(#retry-action button) > a {
+    grid-column: 1 / -1;
+  }
+  .remote-page-actions .button .icon {flex:none}
+  .remote-room:has(#room-tools:not([hidden])) #retry-action:empty + #full-action {
+    grid-column: 1 / -1;
   }
 }
 #commands.launch-controls {

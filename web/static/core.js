@@ -104,7 +104,7 @@ export function notice(text, error = false) {
 class ConnectionError extends Error {}
 
 export async function api(path, body, options = {}) {
-  const init = { headers: { "X-Pin": pin() }, cache: "no-store", ...options };
+  const init = { cache: "no-store", ...options, headers: { "X-Pin": pin(), ...options.headers } };
   if (body !== undefined) {
     init.method = "POST";
     Object.assign(init.headers, {

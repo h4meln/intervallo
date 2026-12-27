@@ -47,6 +47,7 @@ type Coordinator struct {
 	views                              map[string]RoomView
 	requests                           map[string]*delivery
 	listeners                          map[string]chan struct{}
+	liveSignals                        map[string]stateSignal
 	wake                               chan struct{}
 }
 type RoomView struct {
@@ -244,6 +245,9 @@ func (app *App) receiveRoom(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UnixMilli()
 	previous := h.views[id]
 	h.views[id] = RoomView{p.Data, now, true, peer.Role == "control"}
+	if previous.Data.Version != p.Data.Version || previous.Data.SessionID != p.Data.SessionID {
+		h.signalObservers(id)
+	}
 	d := h.requests[id]
 	if d != nil && !d.sent && now-previous.Last >= 3500 {
 		d.sent = true
@@ -453,6 +457,7 @@ func (app *App) roomAPI(w http.ResponseWriter, r *http.Request, local bool) {
 		return
 	}
 	if r.Method == "GET" && r.URL.Path == "/api/rooms" {
+		app.watchLive(r, true)
 		s := app.localView()
 		h.Lock()
 		list := []RoomView{{s, time.Now().UnixMilli(), true, true}}
@@ -502,7 +507,7 @@ func (app *App) roomAPI(w http.ResponseWriter, r *http.Request, local bool) {
 			result, err = h.forward(r.Context(), c)
 		}
 		if err != nil {
-			reject(w, 409, err)
+			commandFailure(w, c, result, err)
 		} else {
 			answer(w, result)
 		}
@@ -598,6 +603,7 @@ func (app *App) roomAPI(w http.ResponseWriter, r *http.Request, local bool) {
 		h.problem = ""
 	case "revoke":
 		h.signalRoom(input.ID)
+		h.signalObservers(input.ID)
 		if d := h.requests[input.ID]; d != nil {
 			d.sent = true
 			select {

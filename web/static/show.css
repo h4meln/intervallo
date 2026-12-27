@@ -245,25 +245,29 @@
   vertical-align: middle;
   animation: room-check 0.75s linear infinite;
 }
+:is(.remote-page-actions, .launch-controls) [aria-busy="true"] .icon {
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: room-check 0.75s linear infinite;
+}
+:is(.remote-page-actions, .launch-controls) [aria-busy="true"] .icon use {
+  display: none;
+}
 @keyframes room-check {
   to {
     transform: rotate(360deg);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #room-strip[aria-busy="true"]:not(.lost) small:before {
+  #room-strip[aria-busy="true"]:not(.lost) small:before,
+  :is(.remote-page-actions, .launch-controls) [aria-busy="true"] .icon {
     animation: none;
   }
 }
 #room-strip.lost,
 .recovery {
   background: var(--accent-soft);
-}
-#full-action {
-  text-align: center;
-}
-#full-action .button {
-  margin: 6px auto 0;
 }
 #next-media {
   border: 1px solid var(--line);

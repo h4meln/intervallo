@@ -2,7 +2,7 @@
 
 Regia di proiezione per Windows x64. Il computer di sala riproduce il film con LibVLC e ospita le pagine usate dagli operatori sulla rete locale.
 
-**Versione 0.15.0** · Installa la stessa versione su tutti i PC di sala per usare la ricerca in rete. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
+**Versione 0.15.1** · Installa la stessa versione su tutti i PC di sala per usare la ricerca in rete. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
 
 Nella preparazione, **Dopo il film** raccoglie i video e i cartelli da mostrare alla fine della proiezione. Puoi riordinarli e scegliere il passaggio a tempo o su comando per ciascuno. Con una pausa attiva, la sezione si trova sotto la barra **Seconda parte del film**. Senza pausa si trova sotto **Film intero**. Lo stop volontario chiude lo spettacolo senza avviare i contenuti finali. I progetti esistenti mantengono la scaletta già salvata.
 
@@ -50,7 +50,8 @@ In **Prima del film** e nella **Scaletta della pausa** usa **Aggiungi contenuto*
 - **Automatico** fa avanzare la scaletta dopo la durata impostata. Per un video viene proposta la durata del file.
 - **Manuale** lascia il contenuto in sala fino al comando dell’operatore. L’**attesa minima** blocca il pulsante fino allo scadere. L’**attesa massima** fa avanzare la scaletta anche senza comando. Puoi attivarle indipendentemente. Entrambe decorrono dall’inizio dell’attesa. Per esempio, con un minimo di 30 secondi e un massimo di 2 minuti, puoi proseguire da 00:30 e la regia avanza da sola a 02:00.
 - Se il conto alla rovescia è manuale e senza ripetizione, viene eseguito una volta e poi rimane un cartello. Le attese partono da quel momento.
-- **Prova completa** abbrevia la scaletta e avanza automaticamente anche sui passaggi manuali. Per verificare le attese dell’intervallo usa **Prova lo stacco**, che inizia cinque secondi prima della pausa. Per il prefilm usa **Avvia** a sala vuota.
+- In alto nel **Telecomando**, **Prova completa** abbrevia la scaletta e avanza automaticamente anche sui passaggi manuali. Per verificare le attese dell’intervallo usa **Prova lo stacco**, che inizia cinque secondi prima della pausa. Per il prefilm usa **Avvia** a sala vuota.
+- Se premi **Passa al successivo** proprio mentre scade il tempo, il telecomando mostra il contenuto già in corso. Il clic resta legato al contenuto precedente per evitare di saltarne due. Per saltare anche il nuovo contenuto, controlla la sequenza e premi di nuovo il pulsante.
 
 Le scalette precedenti conservano la regola di ripresa sull’ultimo elemento. Gli altri contenuti rimangono a tempo finché non cambi la modalità.
 

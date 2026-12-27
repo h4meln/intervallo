@@ -126,6 +126,7 @@ func sample(ctx context.Context, file string, ms int, seekable bool) error {
 	e.option(m, ":no-audio")
 	e.option(m, ":no-spu")
 	e.option(m, ":avcodec-hw=none")
+	e.option(m, ":no-sub-autodetect-file")
 	if ms > 0 {
 		e.option(m, fmt.Sprintf(":start-time=%.3f", float64(ms)/1000))
 	}
@@ -154,32 +155,6 @@ func sample(ctx context.Context, file string, ms int, seekable bool) error {
 		time.Sleep(15 * time.Millisecond)
 	}
 	return fmt.Errorf("Nessun fotogramma utilizzabile a %.3f s.", float64(ms)/1000)
-}
-func scanTracks(file string) ([]Track, []Track) {
-	e, err := loadEngine()
-	if err != nil {
-		return nil, nil
-	}
-	m := e.media(file)
-	if m == 0 {
-		return nil, nil
-	}
-	defer e.call("media_release", m)
-	if int32(e.call("media_parse_with_options", m, 1, 3000)) != 0 {
-		return nil, nil
-	}
-	defer e.call("media_parse_stop", m)
-	until := time.Now().Add(3200 * time.Millisecond)
-	for time.Now().Before(until) {
-		switch e.call("media_get_parsed_status", m) {
-		case 4:
-			return e.languages(m)
-		case 1, 2, 3:
-			return nil, nil
-		}
-		time.Sleep(25 * time.Millisecond)
-	}
-	return nil, nil
 }
 func hasTrack(list []Track, id *int) bool {
 	return id == nil || slices.ContainsFunc(list, func(t Track) bool { return t.ID == *id })
@@ -331,14 +306,18 @@ func (c mediaCatalog) inspectFiles(ctx context.Context, p Project, screen string
 			if f.Kind == "image" {
 				e = decodeImage(path)
 			} else {
-				i.Millis, e = durationMS(path)
+				film := idx == 0 && !p.outroOnly
+				if film {
+					i.Millis, r.Audio, r.Subtitles, e = mediaInfo(path, true)
+				} else {
+					i.Millis, e = durationMS(path)
+				}
 				points := []int{0}
-				if idx == 0 && !p.outroOnly && e == nil {
+				if film && e == nil {
 					points[0] = startMS
 					r.Film = stamp(path)
 					r.Millis = i.Millis
 					r.Length = (i.Millis + 999) / 1000
-					r.Audio, r.Subtitles = scanTracks(path)
 					if len(r.Audio) > 0 && !i.Network {
 						tracks := fmt.Sprintf("%d tracce audio", len(r.Audio))
 						if len(r.Audio) == 1 {
@@ -378,7 +357,7 @@ func (c mediaCatalog) inspectFiles(ctx context.Context, p Project, screen string
 					if live && point != 0 {
 						continue
 					}
-					e = sample(ctx, path, point, idx == 0 && !p.outroOnly)
+					e = sample(ctx, path, point, film)
 				}
 			}
 		}

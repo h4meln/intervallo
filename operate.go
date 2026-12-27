@@ -207,7 +207,7 @@ func (app *App) operatorAPI(w http.ResponseWriter, r *http.Request, local bool) 
 	c.Operator = r.RemoteAddr
 	s, err := app.execute(r.Context(), c)
 	if err != nil {
-		reject(w, 409, err)
+		commandFailure(w, c, s, err)
 	} else {
 		answer(w, map[string]any{"ok": true, "live": s})
 	}
@@ -358,12 +358,32 @@ func (app *App) checkCommand(c Command) error {
 	return app.checkTarget(c)
 }
 
+var errChangedTarget = errors.New("Lo stato della sala è cambiato. Controlla il telecomando.")
+
+// A late "next" belongs to the old card, never to the video now on screen.
+// Return the actual snapshot, including through the coordinator. Keep the 409
+// so clients know the requested action was not executed or retried.
+func commandFailure(w http.ResponseWriter, c Command, s Snapshot, err error) {
+	st := s.State
+	sameSection := c.Phase == st.Phase || c.Phase == "segment" && st.Phase == "holding"
+	if err.Error() == errChangedTarget.Error() && c.Command == "next" && c.SessionID != "" && c.SessionID == s.SessionID &&
+		c.ProjectID == s.Project.ID && c.Revision == s.Revision && c.RoomID == s.RoomID && c.Version > 0 && c.Version < s.Version &&
+		c.SegmentIndex != nil && *c.SegmentIndex >= 0 && *c.SegmentIndex == st.SegmentIndex-1 &&
+		(c.Phase == "lead" || c.Phase == "segment" || c.Phase == "outro") && sameSection && s.Mask == "" && st.Error == "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		answer(w, map[string]any{"error": "La scaletta è già passata al contenuto successivo.", "code": "step_advanced", "live": s})
+		return
+	}
+	reject(w, 409, err)
+}
+
 func (app *App) checkTarget(c Command) error {
 	if c.RecoveryID != "" && (app.pending == nil || app.pending.SessionID != c.RecoveryID) {
 		return errors.New("Il recupero è cambiato. Controlla lo stato della sala.")
 	}
 	if c.RoomID != "" && c.RoomID != app.config.RoomID || c.Version != 0 && c.Version != app.version || c.SessionID != "" && (app.active == nil || app.active.SessionID != c.SessionID) || c.ProjectID != "" && c.ProjectID != app.show().ID || c.Revision != "" && c.Revision != revision(app.show()) && (app.active == nil || app.active.Revision != c.Revision) || c.Phase != "" && (c.Phase != app.state.Phase || c.SegmentIndex != nil && *c.SegmentIndex != app.state.SegmentIndex) {
-		return errors.New("Lo stato della sala è cambiato. Controlla il telecomando.")
+		return errChangedTarget
 	}
 	return nil
 }

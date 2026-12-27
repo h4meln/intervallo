@@ -204,7 +204,7 @@ func (app *App) checkpoint() {
 	}
 }
 func (app *App) changed() {
-	app.version++
+	app.advanceVersion()
 	app.sinceIfNeeded()
 	app.checkpoint()
 	if app.hub != nil {

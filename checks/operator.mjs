@@ -46,6 +46,15 @@ function simulateRooms() {
   window.fetch = async (...args) => {
     const path = args[0];
     if (path === "/api/control") {
+      if (window.lateStep) {
+        window.lateCount = (window.lateCount || 0) + 1;
+        const live = (await (await window.fetch("/api/status")).json()).live;
+        live.Sequence++;
+        live.Version++;
+        live.project.Sequence[1].Kind = "video";
+        Object.assign(live.state, {Manual:false, SegmentIndex:1});
+        return Response.json({code:"step_advanced",error:"La scaletta è già passata al contenuto successivo.",live},{status:409});
+      }
       window.sent = JSON.parse(args[1].body);
       return Response.json({});
     }
@@ -236,6 +245,14 @@ export async function checkOperator({
     "!document.querySelector('[data-command=next]').disabled && document.querySelector('#timer-label').textContent.includes('automatico')",
   );
   await screen("step-ready");
+  // Auto-advance won the race. Apply the server's view without replaying next.
+  await run("window.lateStep=true");
+  await click("[data-command=next]");
+  await wait("document.querySelector('.toast[data-type=info]')?.textContent.includes('già passata') && document.querySelector('#phase').textContent==='Video in loop'");
+  await click(".toast[data-type=info] .toast-close");
+  await wait("document.querySelector('#phase').textContent==='Attesa operatore'");
+  assert.equal((await run("window.lateCount")).value, 1);
+  await run("window.lateStep=false");
   // Hold a stale poll across a command. The returned state must appear
   // immediately even when the next GET has not reached the browser yet.
   await run(`(()=>{
