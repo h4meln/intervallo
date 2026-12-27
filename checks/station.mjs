@@ -11,6 +11,15 @@ export async function checkStation({go, run, wait, click, pause, screen, viewpor
   await wait("document.querySelector('#sound-config').offsetHeight>0");
   assert.equal(await position(".station-service"),await position(".station-pair"));
   assert.equal(await position(".station-display"),await position("#sound-config"));
+  assert.equal(await value(`(() => {
+    const titles = document.querySelectorAll("#sound-config .setting-title, .station-display .setting-title");
+    const values = Array.from(titles, element => {
+      const title = getComputedStyle(element.querySelector("h2"));
+      const tile = getComputedStyle(element.querySelector(".tile-icon"));
+      return [title.fontSize, title.fontWeight, tile.width, tile.height, tile.backgroundColor, getComputedStyle(element).gap].join(" ");
+    });
+    return titles.length === 5 && new Set(values).size === 1;
+  })()`),true);
   await screen("station-top");
   await click("#verify-engine");
   await wait("document.querySelector('#engine').textContent.includes('Video di prova letto')");

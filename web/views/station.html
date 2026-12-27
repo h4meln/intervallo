@@ -2,11 +2,14 @@
 <div class="page-head"><div><p class="eyebrow">Impostazioni</p><h1>Postazione e rete</h1><p>Collega il telecomando e configura lo schermo e l’audio della sala.</p></div></div>
 <div class="station-grid"><section class="panel station-pair"><div class="setting-title"><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#network"></use></svg></span><h2>Collega un dispositivo</h2></div><div id="connection"></div></section>
 <section class="panel station-service" id="background-server" hidden><div class="setting-title"><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#server"></use></svg></span><h2>Server della sala</h2></div><p>La regia resta disponibile quando chiudi la finestra. Per terminare la sessione per tutti i dispositivi, chiudi il server.</p><button class="button danger-quiet" type="button" id="exit-server"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#power"></use></svg>Spegni</button></section>
-<section class="panel" id="sound-config" hidden><div class="setting-title"><span class="tile-icon"><svg class="icon"><use href="/static/icons.svg#volume"></use></svg></span><h2>Audio della sala</h2></div><label>Uscita audio<select id="output"></select></label><div class="audio-level"><div id="reference" class="time-fields"></div><small>Regola il volume di Intervallo. Il volume di Windows resta invariato.</small></div><div class="setting-title courtesy-title"><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg></span><h2>Schermo di cortesia</h2></div><div id="courtesy-preview" aria-hidden="true"><span></span></div><label>Messaggio in sala<input id="courtesy" maxlength="160" required></label><label class="switch-row"><span>Mostra il cartello in caso di errore</span><input type="checkbox" id="on-fail" role="switch"><span class="switch-track" aria-hidden="true"></span></label><small>Se disattivato, lo schermo diventa nero.</small><div class="hotkeys"><span><kbd>F8</kbd>Pausa</span><span><kbd>F9</kbd>Riprendi</span><span><kbd>F10</kbd>Oscura</span></div><div class="actions"><button id="tone" class="button"><svg class="icon"><use href="/static/icons.svg#volume"></use></svg>Prova audio</button><button id="save-sound" class="button primary"><svg class="icon"><use href="/static/icons.svg#save"></use></svg>Salva</button></div></section>
+<section class="panel" id="sound-config" hidden><div class="setting-title"><span class="tile-icon"><svg class="icon"><use href="/static/icons.svg#volume"></use></svg></span><h2>Audio della sala</h2></div><label>Uscita audio<select id="output"></select></label><div class="audio-level"><div id="reference" class="time-fields"></div><small>Regola il volume di Intervallo. Il volume di Windows resta invariato.</small></div><div class="setting-title station-subtitle"><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg></span><h2>Schermo di cortesia</h2></div><div id="courtesy-preview" aria-hidden="true"><span></span></div><label>Messaggio in sala<input id="courtesy" maxlength="160" required></label><label class="switch-row"><span>Mostra il cartello in caso di errore</span><input type="checkbox" id="on-fail" role="switch"><span class="switch-track" aria-hidden="true"></span></label><small>Se disattivato, lo schermo diventa nero.</small><div class="hotkeys"><span><kbd>F8</kbd>Pausa</span><span><kbd>F9</kbd>Riprendi</span><span><kbd>F10</kbd>Oscura</span></div><div class="actions"><button id="tone" class="button"><svg class="icon"><use href="/static/icons.svg#volume"></use></svg>Prova audio</button><button id="save-sound" class="button primary"><svg class="icon"><use href="/static/icons.svg#save"></use></svg>Salva</button></div></section>
 <section class="panel station-display"><div class="setting-title"><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#display"></use></svg></span><h2>Uscita di proiezione</h2></div><label>Schermo di Windows<select id="screens"></select></label><button class="button" id="save-screen"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#save"></use></svg>Salva schermo</button>
 
   <section class="engine-check" aria-labelledby="engine-title">
-    <h3 id="engine-title">Motore di riproduzione</h3>
+    <div class="setting-title station-subtitle">
+      <span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#film"></use></svg></span>
+      <h2 id="engine-title">Motore di riproduzione</h2>
+    </div>
     <div class="station-status" data-status="loading" id="engine-card">
       <span class="status-art" aria-hidden="true">
         <svg viewBox="0 0 46 46" width="38" height="38">
@@ -28,7 +31,10 @@
     </div>
   </section>
   <section id="aggiornamenti" tabindex="-1" aria-labelledby="update-heading" hidden>
-    <h3 id="update-heading">Aggiornamenti</h3>
+    <div class="setting-title station-subtitle">
+      <span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#update"></use></svg></span>
+      <h2 id="update-heading">Aggiornamenti</h2>
+    </div>
     <div class="station-status" data-status="loading" id="update-card">
       <span class="status-art" aria-hidden="true"><svg class="icon"><use href="/static/icons.svg#update"></use></svg></span>
       <div role="status" aria-live="polite">

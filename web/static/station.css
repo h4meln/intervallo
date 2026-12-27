@@ -13,18 +13,12 @@
   align-self: flex-start;
   margin-top: 12px;
 }
-.station-display .engine-check,
-#aggiornamenti {
-  margin-top: 24px;
-  padding-top: 22px;
+.station-grid .station-subtitle {
   border-top: 1px solid var(--line);
-  scroll-margin-block: 36px;
+  margin: 22px 0 16px;
+  padding-top: 20px;
 }
-.station-display h3 {
-  margin: 0 0 12px;
-  font-size: 17px;
-  letter-spacing: -.025em;
-}
+#aggiornamenti { scroll-margin-block: 36px; }
 .station-status {
   --state-color: var(--muted);
   display: grid;

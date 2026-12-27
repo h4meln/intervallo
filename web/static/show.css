@@ -492,11 +492,6 @@ body[data-view="live"] #counter {
   flex: 1;
   min-width: 140px;
 }
-#sound-config .courtesy-title {
-  border-top: 1px solid var(--line);
-  margin: 22px 0 16px;
-  padding-top: 20px;
-}
 #reference .unit-stepper input {
   min-width: 4ch;
 }
