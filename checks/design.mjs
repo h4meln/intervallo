@@ -40,16 +40,12 @@ export async function checkDesign({
   await wait("!!document.querySelector('.hall-card img')?.naturalWidth");
   await checkSwitch("sounds");
   await click("#add-room");
+  await wait("!document.querySelector('#finder').hidden && document.querySelector('#room-index').hidden");
   await screen("room-start");
-  await click("[data-panel=join]");
-  await wait("document.activeElement.id==='address'");
-  await click("#manage > summary");
-  await run("window.scrollTo(0,0)");
+  await click("#back-rooms");
   await click("#add-room");
-  await click("[data-panel=invite]");
-  await wait(
-    "document.querySelector('#manage').open && document.querySelector('#invite-panel').classList.contains('chosen')",
-  );
+  await click("#use-code");
+  await wait("document.querySelector('#manage').open && document.querySelector('#address').offsetWidth>0");
   await click("#manage > summary");
   await run("window.scrollTo(0,0)");
   await click(".edit-portrait");

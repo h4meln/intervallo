@@ -2,7 +2,7 @@
 
 Regia di proiezione per Windows x64. Il computer di sala riproduce il film con LibVLC e ospita le pagine usate dagli operatori sulla rete locale.
 
-**Versione 0.13.3** · Installa la stessa versione su tutti i PC di sala prima di usare le regole per singolo elemento. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
+**Versione 0.14.0** · Installa la stessa versione su tutti i PC di sala per usare la ricerca in rete. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
 
 ## Prima prova
 
@@ -83,10 +83,20 @@ Nel telecomando del coordinatore trovi gli avvisi delle altre sale sotto il nome
 
 **Avvia** deve raggiungere la sala entro 15 secondi. Dopo l’accettazione, la verifica può richiedere fino a 35 secondi. L’avvio viene annullato se cambiano progetto, stato della sala o destinazione durante la verifica.
 
-1. Avvia Intervallo su un PC Windows per sala. Assegna a ciascuno un nome diverso in **Personalizza**. Scegli un PC come coordinatore e riservagli un indirizzo nella rete privata. Apri **Le mie sale → Aggiungi sala → Invita una sala**. Per controllare la sala scegli **Visualizzare e comandare** prima di generare l’invito.
-2. Sul PC invitato apri **Le mie sale → Aggiungi sala → Ho un codice**, inserisci indirizzo e codice e conferma l’associazione. Trasferisci il codice con un canale fidato. È monouso e dura cinque minuti. Per rimuovere una sala vai in **Gestisci le associazioni → Autorizzazioni delle sale** sul coordinatore e scegli **Revoca**. Scollegala anche dalla postazione prima di creare una nuova associazione.
-3. Sul telefono usa l’indirizzo HTTPS del coordinatore sulla porta 18766, pagina `/sale`. Il certificato è locale e autofirmato. Verifica l’impronta SHA-256 visualizzata dal PC prima di considerarlo attendibile. Non esporre le porte su Internet. L’accesso HTTP tradizionale sulla porta 18765 resta destinato alla singola sala su rete privata fidata. Il browser mantiene separata l’associazione HTTPS.
-4. I file restano sui PC di proiezione. Se il coordinatore si spegne, usa i telecomandi locali. Gli avvisi sonori opzionali funzionano con la pagina aperta. Al riavvio le sale restano sospese fino al primo stato aggiornato. Mantieni sincronizzati gli orologi dei PC per la scadenza dei comandi.
+### Aggiungere una sala
+
+1. Avvia Intervallo sui due PC collegati alla stessa rete privata. Assegna a ogni sala un nome e un’immagine in **Personalizza**. Riserva un indirizzo stabile al PC coordinatore.
+2. Sulla regia da invitare apri **Le mie sale** e attiva **Visibile in rete**. La scelta è disattivata al primo avvio. Rimane valida anche cambiando pagina e si sospende finché la sala è associata.
+3. Sul coordinatore apri **Le mie sale → Aggiungi sala**. Seleziona la sala e premi **Invita**. L’accesso iniziale è **Solo visualizzazione**. Scegli **Visualizzazione e comandi** se devi usare anche il telecomando.
+4. Sul PC invitato premi **Vedi richiesta** oppure apri **Le mie sale**. Confronta le sei cifre mostrate sui due PC e controlla i permessi. Premi **Sì, accetta** solo se tutto coincide, altrimenti premi **Rifiuta**. Hai cinque minuti. L’associazione è completa quando la sala compare sul coordinatore.
+5. Se la conferma tarda ad arrivare, lascia le regie accese mentre verificano il collegamento. Se la verifica resta sospesa oltre cinque minuti puoi interromperla. Prima di ripetere l’invito controlla su entrambi i PC se l’associazione risulta già attiva.
+
+La ricerca usa mDNS e DNS-SD su rete IPv4 privata (UDP 5353). La regia usa HTTPS sulla porta TCP indicata in **Gestisci le associazioni → Accesso da telefono**. Alla prima attivazione prova la 18766, poi le porte fino alla 18785 se occupata. Usa una rete fidata e non esporre le porte su Internet.
+
+- **Rete senza multicast** — Premi **Usa un codice** o apri **Gestisci le associazioni**. Sul coordinatore scegli i permessi e premi **Genera invito**. Trasmetti indirizzo e codice all’altra postazione tramite un canale fidato e inseriscili in **Collega questa sala** entro cinque minuti. Il codice è monouso.
+- **Rimozione** — Sul coordinatore apri **Gestisci le associazioni → Autorizzazioni delle sale** e premi **Revoca**. Sulla postazione associata premi **Scollega**.
+- **Telefono** — Apri l’indirizzo HTTPS del coordinatore, pagina `/sale`. Verifica sul PC l’impronta SHA-256 del certificato locale autofirmato. Il browser mantiene separata l’associazione HTTPS. L’accesso HTTP sulla porta 18765 resta destinato alla singola sala.
+- **Durante lo spettacolo** — I file restano sui PC di proiezione. Se il coordinatore si spegne, usa i telecomandi locali. Al riavvio le sale restano sospese fino al primo stato aggiornato. Mantieni sincronizzati gli orologi dei PC per la scadenza dei comandi.
 
 Il profilo contiene `progetto.json.pre-0.11` per il ripristino prima della migrazione, `sessione.json` e la copia precedente, `comandi.jsonl` per gli esiti e, se configurati, `sale.json` e `sale.json.tls` con credenziali locali. Conserva questi dati sul PC di sala. Per i risultati e i limiti delle prove vedi [Collaudo 0.11](COLLAUDO-0.11.md).
 
@@ -118,12 +128,15 @@ python checks/projection.py --recovery-only
 python checks/projection.py --protection-only
 python checks/projection.py --steps-only
 python checks/rooms.py
+python checks/discovery.py
 node checks/studio-ui.mjs
 ```
 
 Per simulare una verifica occupata oltre i 15 secondi, imposta `$env:INTERVALLO_TEST_SLOW_START="1"`, esegui `go test -count=1 -v -run TestStartBeyondAdmissionWindow .` e poi azzera la variabile. Il test apre una finestra di riproduzione.
 
 Per controllare separatamente il design di sale, libreria e interruttori, il comportamento degli avvisi e la conferma di abbandono, esegui `$env:STUDIO_TEST_DESIGN="1"` prima del comando Node e `$env:STUDIO_TEST_DESIGN=""` per tornare alla suite completa. La prova grafica crea una panoramica con stati simulati. Il test `checks/rooms.py` verifica invece lo scambio di dati tra tre istanze.
+
+Per provare la ricerca su rete privata, esegui `python checks/discovery.py` con tre regie temporanee. Per la prova grafica con quattro regie imposta `$env:STUDIO_TEST_DISCOVERY="1"`, esegui `node checks/studio-ui.mjs` e poi azzera la variabile. Entrambe le prove rendono visibili le sale di test sulla LAN e richiedono il multicast IPv4.
 
 I test di proiezione richiedono VLC 3 x64. Il test nel browser usa Node con WebSocket nativo, Firefox a 64 bit e FFmpeg con il filtro quirc per verificare il QR. I collaudi operano con profili temporanei. Il test del browser salva le schermate nel percorso che stampa all’avvio.
 

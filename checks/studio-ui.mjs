@@ -86,7 +86,7 @@ const app = spawn(appPath, [], {
   env: {
     ...process.env,
     APPDATA: testDir,
-    INTERVALLO_NO_BROWSER: process.env.STUDIO_TEST_DESIGN || process.env.STUDIO_TEST_COLLECTION || process.env.STUDIO_TEST_STATION || process.env.STUDIO_TEST_TOASTS ? "1" : "",
+    INTERVALLO_NO_BROWSER: process.env.STUDIO_TEST_DESIGN || process.env.STUDIO_TEST_COLLECTION || process.env.STUDIO_TEST_STATION || process.env.STUDIO_TEST_TOASTS || process.env.STUDIO_TEST_DISCOVERY ? "1" : "",
     INTERVALLO_NO_AUTOLAUNCH: "",
   },
   windowsHide: false,
@@ -259,7 +259,14 @@ try {
     assert.equal(chosen.status, 0, chosen.stderr + chosen.stdout.slice(-2000));
     await wait("!document.querySelector('#dialog').open");
   }
-  if (process.env.STUDIO_TEST_TOASTS) {
+  if (process.env.STUDIO_TEST_DISCOVERY) {
+    const {checkDiscovery} = await import("./discovery.mjs");
+    const viewport = (width, height) =>
+      cmd("browsingContext.setViewport", {context, viewport: {width, height}});
+    await checkDiscovery({home,appPath,testDir,go,run,wait,click,pause,screen,viewport});
+    assert.deepEqual(errors, []);
+    console.log("Ricerca, invito, avviso e accettazione tra regie verificati.");
+  } else if (process.env.STUDIO_TEST_TOASTS) {
     const {checkToasts} = await import("./toasts.mjs");
     const viewport = (width, height) =>
       cmd("browsingContext.setViewport", {context, viewport: {width, height}});

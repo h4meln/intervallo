@@ -275,6 +275,7 @@ async function connect(render) {
     const ready = () => window.chrome?.webview?.postMessage("regia-pronta");
     ready();
     if (access.local) {
+      if (document.body.dataset.view !== "rooms") monitorInvites();
       import("./updates.js")
         .then(({ monitorUpdates }) => monitorUpdates(api, toast, dismissToast))
         .catch(() => {});
@@ -290,6 +291,37 @@ async function connect(render) {
       run:() => location.reload(),
     });
   }
+}
+// The local operator can review an invitation from any page. The projection
+// and paired browsers never poll this loopback-only endpoint.
+function monitorInvites() {
+  let key = "", busy = false;
+  async function check() {
+    if (busy || document.hidden) return;
+    busy = true;
+    try {
+      const {request} = await api("rooms/incoming", undefined, {signal:AbortSignal.timeout(3000)});
+      const next = request ? "room-invite-" + request.ID : "";
+      if (next === key) return;
+      if (key) dismissToast(key);
+      key = next;
+      if (request) toast(request.Name + " chiede di collegarsi\n" +
+        (request.Role === "control" ? "Visualizzazione e comandi" : "Solo visualizzazione"), {
+          key, glyph:"network", label:"Vedi richiesta", href:"/sale", timeout:0,
+        });
+    } catch {
+      // The room connection indicators already handle unreachable servers.
+    } finally {busy = false;}
+  }
+  check();
+  setInterval(check, 2000);
+  document.addEventListener("visibilitychange", check);
+  window.addEventListener("pageshow", e => {
+    if (!e.persisted) return;
+    if (key) dismissToast(key);
+    key = "";
+    check();
+  });
 }
 export function modal(title, html) {
   const dialog = $("#dialog");

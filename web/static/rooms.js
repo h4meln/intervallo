@@ -1,3 +1,4 @@
+import { roomFinder } from "./room-finder.js";
 import {
   $,
   api,
@@ -28,7 +29,7 @@ function makeCard(id) {
     <img alt="" class="hall-portrait" draggable="false">
     <span class="hall-state"><span></span><strong></strong></span>
     <div class="hall-copy">
-      <h2></h2>
+      <h2></h2><span class="hall-role"></span>
       <p class="hall-title"></p>
       <div class="hall-event"></div>
     </div>
@@ -78,8 +79,12 @@ function renderCard(card, v, result) {
     (v.Online && d.state.Rehearsal ? "Prova · " : "") + phase,
   );
   updateText(part("h2"), room);
+  card.classList.toggle("quiet", v.Online && !d.Interrupted && !d.Mask && !d.state.Error && ["idle","done"].includes(d.state.Phase));
+  updateText(part(".hall-role"), self ? "Questa sala · Collegata"
+    : v.Control ? "Visualizzazione e comandi" : "Solo visualizzazione");
   updateText(
     part(".hall-title"),
+    card.classList.contains("quiet") ? (d.project.Film ? d.project.Name : "") :
     d.Interrupted?.Project.Name ||
       (d.project.Film && d.project.Name) ||
       (v.Online
@@ -179,7 +184,7 @@ boot(async (data, access) => {
     manage = $("#manage"),
     list = $("#rooms");
   if (!access.local && location.protocol !== "https:") {
-    $(".room-sound").hidden = true;
+    $(".room-preferences").hidden = true;
     $("#rooms-status").hidden = true;
     $("#rooms-secure").hidden = false;
     return;
@@ -248,7 +253,7 @@ boot(async (data, access) => {
               : ""),
       );
       manage.hidden = !result.manage;
-      $("#add-room").hidden = !result.manage;
+      if (result.manage) finder?.refresh();
       if (result.manage) {
         renderAccess(rooms, result.self);
         $("#join-form").hidden = !!result.link;
@@ -278,6 +283,7 @@ boot(async (data, access) => {
           );
       }
     } catch (e) {
+      finder?.offline();
       const status = $("#rooms-status");
       status.classList.add("warning");
       updateText(status, "Collegamento alle sale interrotto");
@@ -291,6 +297,7 @@ boot(async (data, access) => {
       );
       for (const card of cards.values()) {
         card.classList.add("offline");
+        card.classList.remove("quiet");
         card.querySelector("a").removeAttribute("href");
         updateText(card.querySelector("strong"), "Collegamento perso");
         updateText(card.querySelector(".hall-event"), "Comandi sospesi");
@@ -312,33 +319,7 @@ boot(async (data, access) => {
     }
   }
   refreshRooms = poll;
-  $("#add-room").onclick = () => {
-    const d = modal(
-      "Aggiungi sala",
-      `<div class="room-choice">
-    <p>Ogni PC con Intervallo gestisce una sala. Apri Intervallo anche sull’altro PC e collegali alla stessa rete.</p>
-    <p class="room-here">${icon("display")} Su questo PC · <strong>${esc(data.appearance.Room)}</strong></p>
-    <button class="pick-room" data-panel="invite"><span class="tile-icon">${icon("plus")}</span><span><strong>Invita una sala</strong><small>Gestisci le altre sale da qui. Scegli i permessi e genera un codice.</small></span>${icon("arrow")}</button>
-    <button class="pick-room" data-panel="join"><span class="tile-icon">${icon("network")}</span><span><strong>Ho un codice</strong><small>Collega questa sala al PC che ha generato l’invito.</small></span>${icon("arrow")}</button>
-    <a class="button subtle" href="/aspetto">${icon("edit")}Cambia il nome di questa sala</a></div>`,
-    );
-    for (const b of d.querySelectorAll(".pick-room"))
-      b.onclick = () => {
-        d.close();
-        manage.open = true;
-        const panel = $("#" + b.dataset.panel + "-panel");
-        for (const row of manage.querySelectorAll(".room-tools section"))
-          row.classList.toggle("chosen", row === panel);
-        requestAnimationFrame(() => {
-          const input =
-            b.dataset.panel === "join" && !$("#join-form").hidden
-              ? $("#address")
-              : panel;
-          input.focus({ preventScroll: true });
-          panel.scrollIntoView({ block: "start" });
-        });
-      };
-  };
+  const finder = access.local ? roomFinder(poll) : null;
   $("#invite").onclick = (e) =>
     action(e.currentTarget, async () => {
       const r = await api("rooms", {

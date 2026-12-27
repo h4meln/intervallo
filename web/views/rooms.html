@@ -3,18 +3,50 @@
   <div><p class="eyebrow">Regia multisala</p><h1>Le mie sale</h1>
     <p id="rooms-status" role="status">Connessione in corso…</p>
   </div>
-  <div class="hall-actions"><button hidden id="add-room" class="button primary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg>Aggiungi sala</button><label class="switch-row room-sound"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#bell"></use></svg><span>Avvisi sonori<small>Con la pagina aperta</small></span><input type="checkbox" id="sounds" role="switch"><span class="switch-track" aria-hidden="true"></span></label></div>
+  <button hidden id="add-room" class="button primary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg>Aggiungi sala</button>
+  <button hidden id="back-rooms" class="button subtle"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#back"></use></svg>Le mie sale</button>
 </div>
+<section id="room-request" class="panel" aria-live="polite" hidden>
+  <div class="pair-line">
+    <img alt="" id="pair-icon">
+    <div><h2 id="pair-title"></h2><p id="pair-permission"></p></div>
+    <span id="pair-time" aria-live="off"></span>
+  </div>
+  <div class="pair-actions">
+    <div><small id="pair-caption"></small><strong id="pair-digits"></strong></div>
+    <button class="button subtle" id="pair-cancel"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#close"></use></svg>Annulla</button>
+    <button class="button subtle" id="pair-abandon" hidden><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#unlink"></use></svg>Interrompi verifica</button>
+    <button class="button" id="pair-decline"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#close"></use></svg>Rifiuta</button>
+    <button class="button primary" id="pair-accept"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#check"></use></svg>Sì, accetta</button>
+  </div>
+</section>
+<section id="finder" class="panel" hidden>
+  <div id="scan-status" role="status"></div>
+  <div id="available-rooms" role="group" aria-label="Sale disponibili"></div>
+  <p id="scan-hint"></p>
+  <div id="invite-options">
+    <label>Accesso richiesto<select id="requested-role"><option value="view">Solo visualizzazione</option><option value="control">Visualizzazione e comandi</option></select></label>
+    <button class="button primary" id="send-invite" disabled><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#network"></use></svg><span>Invia richiesta</span></button>
+  </div>
+  <div class="actions" id="scan-empty" hidden><button class="button" id="scan-again"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#reset"></use></svg>Riprova</button></div>
+  <button class="button subtle" id="use-code"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg>Usa un codice</button>
+</section>
+<div id="room-index">
 <div id="rooms" aria-label="Sale associate"></div>
+<p id="linked-info" role="status" hidden></p>
+<div class="panel room-preferences">
+  <label class="switch-row" id="visibility-row" hidden><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#network"></use></svg><span>Visibile in rete<small id="visibility-hint">Consenti alle altre regie di invitare questa sala.</small></span><input type="checkbox" id="visible-room" role="switch"><span class="switch-track" aria-hidden="true"></span></label>
+  <label class="switch-row room-sound"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#bell"></use></svg><span>Avvisi sonori<small>Con la pagina aperta</small></span><input type="checkbox" id="sounds" role="switch"><span class="switch-track" aria-hidden="true"></span></label>
+</div>
 <section class="panel" id="rooms-secure" hidden>
   <div class="setting-title"><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg></span><h2>Collegati alla regia multisala</h2></div>
-  <p>Sul PC che coordina le sale, apri <strong>Le mie sale → Gestisci le associazioni → Accesso da telefono</strong>. L’indirizzo HTTPS compare dopo il primo invito.</p>
+  <p>Sul PC che coordina le sale, apri <strong>Le mie sale → Gestisci le associazioni → Accesso da telefono</strong>. L’indirizzo HTTPS compare quando attivi la visibilità o invii il primo invito.</p>
   <p>Apri quell’indirizzo su questo dispositivo e confronta l’impronta del certificato con quella mostrata sul PC.</p>
   <a class="button" href="/diretta"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#live"></use></svg>Telecomando di questa sala</a>
 </section>
 <template id="icon-picker">{{template "icon-options" .}}</template>
 <details class="panel" id="manage" hidden>
-  <summary><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#network"></use></svg></span><span>Gestisci le associazioni<small>Invita una sala o collegati a un coordinatore</small></span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#down"></use></svg></summary>
+  <summary><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#network"></use></svg></span><span>Gestisci le associazioni<small>Codice manuale, telefono e permessi</small></span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#down"></use></svg></summary>
   <div class="room-tools">
     <section id="invite-panel" tabindex="-1">
       <small class="room-step">1 · Sul PC coordinatore</small><h2><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg>Invita una sala</h2>
@@ -22,7 +54,7 @@
       <label>Da qui potrai<select id="grant"><option value="view">Solo visualizzare lo stato</option><option value="control">Visualizzare e comandare</option></select></label>
       <button class="button primary" id="invite"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg>Genera invito</button>
       <div id="invitation" hidden>
-        <p>Ora apri <strong>Le mie sale → Aggiungi sala</strong> sull’altro PC e scegli <strong>Ho un codice</strong>.</p><small>Indirizzo del coordinatore</small><strong id="invite-address"></strong>
+        <p>Ora apri <strong>Le mie sale → Gestisci le associazioni</strong> sull’altro PC e cerca <strong>Collega questa sala</strong>.</p><small>Indirizzo del coordinatore</small><strong id="invite-address"></strong>
         <label>Codice monouso · 5 minuti<input readonly id="invite-code"></label>
         <button class="button" id="invite-copy"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#copy"></use></svg>Copia codice</button>
       </div>
@@ -41,4 +73,5 @@
   </div>
   <div id="room-access" hidden><h3>Autorizzazioni delle sale</h3><div id="peer-list"></div></div>
 </details>
+</div>
 {{end}}

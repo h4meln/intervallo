@@ -29,14 +29,17 @@ type Peer struct {
 	Name, Key, Role string
 	Icon            string `json:",omitempty"` // optional portrait in this coordinator's directory
 }
-type Link struct{ Address, Secret, Pin, Role string }
+type Link struct{ Address, Secret, Pin, Role, PairID string }
 type Registry struct {
-	Port  int
-	Peers map[string]Peer
-	Link  Link
+	Visible    bool
+	Committing *pairCommit `json:",omitempty"`
+	Port       int
+	Peers      map[string]Peer
+	Link       Link
 }
 type Coordinator struct {
 	sync.Mutex
+	discovery
 	cfg                                Registry
 	path                               string
 	invite, role, fingerprint, problem string
@@ -77,6 +80,10 @@ func (h *Coordinator) save() error {
 func (app *App) startCoordinator(dir string) {
 	h := &Coordinator{path: filepath.Join(dir, "sale.json"), views: map[string]RoomView{}, requests: map[string]*delivery{}, wake: make(chan struct{}, 1)}
 	app.hub = h
+	h.Lock()
+	defer h.Unlock()
+	h.found = make(map[string]candidate)
+	h.refresh = make(chan struct{}, 1)
 	if b, e := os.ReadFile(h.path); e == nil {
 		if json.Unmarshal(b, &h.cfg) != nil {
 			h.problem = "Registro sale illeggibile."
@@ -86,10 +93,16 @@ func (app *App) startCoordinator(dir string) {
 	if h.cfg.Peers == nil {
 		h.cfg.Peers = map[string]Peer{}
 	}
-	if h.cfg.Port != 0 {
+	if h.cfg.Port != 0 || h.cfg.Visible {
 		if e := app.listenRooms(); e != nil {
 			h.problem = e.Error()
 		}
+	}
+	go app.discoverRooms()
+	if h.cfg.Committing != nil && h.fingerprint != "" {
+		p := &pairSession{pairCommit: *h.cfg.Committing, checking: true, committing: true}
+		h.pair = p
+		go app.followOffer(p)
 	}
 	go app.pushRooms()
 }
@@ -142,19 +155,28 @@ func (app *App) listenRooms() error {
 		port = 18766
 	}
 	ln, e := net.Listen("tcp4", fmt.Sprintf(":%d", port))
+	for e != nil && h.cfg.Port == 0 && port < 18785 {
+		port++
+		ln, e = net.Listen("tcp4", fmt.Sprintf(":%d", port))
+	}
 	if e != nil {
 		return errors.New("Porta del coordinatore occupata.")
 	}
 	h.cfg.Port = port
 	h.fingerprint = fmt.Sprintf("%x", sha256.Sum256(cert.Certificate[0]))
 	server := &http.Server{ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 65 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/room-pair" {
+			app.receiveOffer(w, r)
+			return
+		}
 		if r.URL.Path == "/pulse" || r.URL.Path == "/join" {
 			app.receiveRoom(w, r)
 			return
 		}
 		app.serve(w, r)
 	})}
-	go server.Serve(tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13}))
+	h.certificate = cert
+	go server.Serve(tls.NewListener(ln, roomTLS(cert)))
 	go func() { <-app.quit; _ = server.Close() }()
 	return h.save()
 }
@@ -181,7 +203,7 @@ func (app *App) receiveRoom(w http.ResponseWriter, r *http.Request) {
 	defer h.Unlock()
 	peer, ok := h.cfg.Peers[id]
 	if r.URL.Path == "/join" {
-		if id == self || ok || !equal(h.invite, key) || time.Now().After(h.expires) {
+		if id == self || ok || h.pair != nil || !equal(h.invite, key) || time.Now().After(h.expires) {
 			w.WriteHeader(403)
 			return
 		}
@@ -195,6 +217,20 @@ func (app *App) receiveRoom(w http.ResponseWriter, r *http.Request) {
 		}
 		answer(w, peer)
 		return
+	}
+	if !ok && h.cfg.Committing != nil && h.cfg.Committing.Other.ID == id && equal(h.cfg.Committing.Key, key) {
+		pending := h.cfg.Committing
+		peer = Peer{Name: pending.Other.Name, Role: pending.Role, Key: pending.Key}
+		h.cfg.Peers[id] = peer
+		h.cfg.Committing = nil
+		if h.save() != nil {
+			h.cfg.Committing = pending
+			delete(h.cfg.Peers, id)
+			w.WriteHeader(500)
+			return
+		}
+		h.endPair("linked")
+		ok = true
 	}
 	if !ok || !equal(peer.Key, key) {
 		w.WriteHeader(403)
@@ -307,6 +343,8 @@ func (app *App) pushRooms() {
 			h.problem = ""
 			if err != nil {
 				h.problem = err.Error()
+			} else if h.pair != nil && h.pair.incoming && link.PairID == h.pair.ID {
+				h.endPair("linked")
 			}
 		}
 		h.Unlock()
@@ -377,6 +415,14 @@ func (app *App) roomAPI(w http.ResponseWriter, r *http.Request, local bool) {
 	h := app.hub
 	if h == nil || !local && r.TLS == nil {
 		reject(w, 403, errors.New("Apri l’indirizzo HTTPS del coordinatore."))
+		return
+	}
+	if r.URL.Path == "/api/rooms/discovery" || r.URL.Path == "/api/rooms/incoming" {
+		if !local {
+			reject(w, 403, errors.New("Usa la regia del PC di sala."))
+			return
+		}
+		app.discoveryAPI(w, r)
 		return
 	}
 	s := app.localView()
@@ -473,6 +519,10 @@ func (app *App) roomAPI(w http.ResponseWriter, r *http.Request, local bool) {
 		answer(w, true)
 		return
 	case "invite":
+		if h.pair != nil {
+			reject(w, 409, errPairBusy)
+			return
+		}
 		if e := app.listenRooms(); e != nil {
 			reject(w, 400, e)
 			return
@@ -486,10 +536,14 @@ func (app *App) roomAPI(w http.ResponseWriter, r *http.Request, local bool) {
 		answer(w, map[string]any{"code": h.invite + "." + h.fingerprint, "port": h.cfg.Port})
 		return
 	case "join":
+		if h.pair != nil {
+			reject(w, 409, errPairBusy)
+			return
+		}
 		parts := strings.Split(strings.TrimSpace(input.Code), ".")
 		host, port, e := net.SplitHostPort(strings.TrimSpace(input.Address))
 		ip := net.ParseIP(host)
-		if h.cfg.Link.Address != "" || e != nil || !ip.IsPrivate() && !ip.IsLoopback() || port != "18766" || len(parts) != 2 || len(parts[0]) != 32 || len(parts[1]) != 64 {
+		if h.cfg.Link.Address != "" || e != nil || !ip.IsPrivate() && !ip.IsLoopback() || !roomPort(port) || len(parts) != 2 || len(parts[0]) != 32 || len(parts[1]) != 64 {
 			reject(w, 400, errors.New("Controlla indirizzo, codice e associazione precedente."))
 			return
 		}
@@ -504,9 +558,14 @@ func (app *App) roomAPI(w http.ResponseWriter, r *http.Request, local bool) {
 		h.cfg.Link = l
 		h.notify()
 	case "unlink":
+		h.result = nil
+		if h.pair != nil && h.pair.incoming {
+			h.endPair("cancelled")
+		}
 		h.cfg.Link = Link{}
 		h.problem = ""
 	case "revoke":
+		h.result = nil
 		delete(h.cfg.Peers, input.ID)
 		delete(h.views, input.ID)
 	default:
@@ -517,5 +576,6 @@ func (app *App) roomAPI(w http.ResponseWriter, r *http.Request, local bool) {
 		reject(w, 500, err)
 		return
 	}
+	h.changed()
 	answer(w, true)
 }
