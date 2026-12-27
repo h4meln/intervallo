@@ -2,7 +2,9 @@
 
 Regia di proiezione per Windows x64. Il computer di sala riproduce il film con LibVLC e ospita le pagine usate dagli operatori sulla rete locale.
 
-**Versione 0.14.1** · Installa la stessa versione su tutti i PC di sala per usare la ricerca in rete. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
+**Versione 0.15.0** · Installa la stessa versione su tutti i PC di sala per usare la ricerca in rete. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
+
+Nella preparazione, **Dopo il film** raccoglie i video e i cartelli da mostrare alla fine della proiezione. Puoi riordinarli e scegliere il passaggio a tempo o su comando per ciascuno. Con una pausa attiva, la sezione si trova sotto la barra **Seconda parte del film**. Senza pausa si trova sotto **Film intero**. Lo stop volontario chiude lo spettacolo senza avviare i contenuti finali. I progetti esistenti mantengono la scaletta già salvata.
 
 ## Prima prova
 
@@ -129,8 +131,11 @@ python checks/projection.py --protection-only
 python checks/projection.py --steps-only
 python checks/rooms.py
 python checks/discovery.py
+python checks/latency.py
 node checks/studio-ui.mjs
 ```
+
+Per misurare il passaggio da un cartello manuale al film e provare la sequenza finale con LibVLC in una finestra nascosta, imposta `$env:INTERVALLO_TEST_SLATE="1"`, esegui `go test -count=1 -v -run "TestManualSlateToFilm|TestAfterFilmPlayback" .` e poi azzera la variabile.
 
 Per simulare una verifica occupata oltre i 15 secondi, imposta `$env:INTERVALLO_TEST_SLOW_START="1"`, esegui `go test -count=1 -v -run TestStartBeyondAdmissionWindow .` e poi azzera la variabile. Il test apre una finestra di riproduzione.
 

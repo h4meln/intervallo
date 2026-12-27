@@ -61,11 +61,10 @@ export function tiles(data, access, { grip } = {}) {
     if (!playing) editSequence(plan);
     const editable =
       !playing &&
-      p.BreakMode !== "none" &&
-      (plan.Sequence?.length || plan.LeadIn?.length);
+      ((p.BreakMode !== "none" && plan.Sequence?.length) || plan.LeadIn?.length || plan.LeadOut?.length);
     return (
       (editable
-        ? '<p class="tile-hint">Trascina i contenuti dell’intervallo per cambiare l’ordine.</p>'
+        ? '<p class="tile-hint">Trascina i contenuti per cambiare l’ordine della scaletta.</p>'
         : "") +
       runList(
         plan,

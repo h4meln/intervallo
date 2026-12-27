@@ -69,3 +69,102 @@ func TestManualSlateToFilm(t *testing.T) {
 		}
 	}
 }
+
+func TestAfterFilmPlayback(t *testing.T) {
+	if os.Getenv("INTERVALLO_TEST_SLATE") == "" {
+		t.Skip("requires LibVLC 3 x64")
+	}
+	for _, phase := range []string{"first", "second", "stop"} {
+		t.Run(phase, func(t *testing.T) {
+			app := testApp(t)
+			p := demoSequence()
+			p.LeadOut = []Segment{
+				{Kind: "image", File: "studio/Intervallo.jpg", Advance: "manual", MinWait: 1},
+				{Kind: "video", File: "studio/Una sala al tramonto.mp4", Seconds: 1, Advance: "auto"},
+				{Kind: "image", File: "studio/Ripresa.jpg", Advance: "manual", MaxWait: 2},
+			}
+			if phase != "second" {
+				p.BreakMode = "none"
+			}
+			app.config.Project = p
+			app.config.RoomID = token(16)
+			v, err := launchPlayer("", true, "classica")
+			if err != nil {
+				t.Fatal(err)
+			}
+			v.screen.shown = true
+			app.vlc = v
+			defer app.closePlayer()
+			v.setup(p, SoundSettings{Mute: true})
+			app.active = &PlaybackSession{RoomID: app.config.RoomID, Project: p, Revision: revision(p), SessionID: token(16)}
+			app.duration = 18000
+			app.taken = phase == "second"
+			if phase == "stop" {
+				if err = app.enter("first", p.Film, 0, 0); err != nil {
+					t.Fatal(err)
+				}
+				if err = app.control("stop"); err != nil || app.state.Phase != "idle" || app.vlc != nil {
+					t.Fatal("stop started the closing credits", err)
+				}
+				return
+			}
+			if err = app.enter(phase, p.Film, 15750, 0); err != nil {
+				t.Fatal(err)
+			}
+			wait := func(phase string, i int) {
+				t.Helper()
+				for until := time.Now().Add(8 * time.Second); time.Now().Before(until); {
+					if app.state.Phase == phase && app.state.SegmentIndex == i {
+						return
+					}
+					if app.vlc == nil {
+						break
+					}
+					if err = app.tick(); err != nil {
+						t.Fatal(err)
+					}
+					time.Sleep(90 * time.Millisecond)
+				}
+				t.Fatal("did not reach", phase, i, app.state)
+			}
+			wait("outro", 0)
+			app.changed()
+			if err = app.control("next"); err == nil || app.state.Phase != "outro" {
+				t.Fatal("minimum wait skipped")
+			}
+			saved := *app.active
+			if !saved.valid() || saved.State.Phase != "outro" {
+				t.Fatal("invalid outro checkpoint")
+			}
+			if err = app.control("black"); err != nil {
+				t.Fatal(err)
+			}
+			res, err := app.execute(context.Background(), Command{Command: "return", Phase: "outro"})
+			if err != nil || !res.AfterFilm || res.State.Phase != "outro" || res.Mask != "" {
+				t.Fatal("blackout replayed the movie", err, res.State)
+			}
+			time.Sleep(1150 * time.Millisecond)
+			if err = app.tick(); err != nil {
+				t.Fatal(err)
+			}
+			c := Command{Command: "next", CommandID: token(16), Phase: "outro", Version: app.version}
+			if _, err = app.execute(context.Background(), c); err != nil {
+				t.Fatal(err)
+			}
+			wait("outro", 1)
+			if _, err = app.execute(context.Background(), c); err != nil || app.state.SegmentIndex != 1 {
+				t.Fatal("duplicate command skipped a clip")
+			}
+			wait("outro", 2)
+			if phase == "first" {
+				if err = app.control("next"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			wait("done", 0)
+			if app.vlc != nil || app.active != nil || app.pending != nil {
+				t.Fatal("projection still open")
+			}
+		})
+	}
+}

@@ -23,11 +23,11 @@ import (
 )
 
 type Template struct {
-	ID, Name                string
-	Sequence, LeadIn        []Segment
-	AutoResume, RepeatFinal bool
-	MaxWait                 int
-	BreakMode               string
+	ID, Name                  string
+	Sequence, LeadIn, LeadOut []Segment
+	AutoResume, RepeatFinal   bool
+	MaxWait                   int
+	BreakMode                 string
 }
 type Asset struct {
 	File, Kind, Origin string
@@ -128,12 +128,12 @@ func (app *App) listAssets(view, folder string, local bool) (map[string]any, err
 			add(p.Loop, p.Name, nil, 0)
 			add(p.Closing, p.Name, design(p.Cards["Closing"]), p.ResumeSeconds)
 		}
-		for _, s := range slices.Concat(p.LeadIn, p.Sequence) {
+		for _, s := range slices.Concat(p.LeadIn, p.Sequence, p.LeadOut) {
 			add(s.File, p.Name, s.Design, s.NaturalSeconds)
 		}
 	}
 	for _, t := range cfg.Templates {
-		for _, s := range slices.Concat(t.LeadIn, t.Sequence) {
+		for _, s := range slices.Concat(t.LeadIn, t.Sequence, t.LeadOut) {
 			add(s.File, "Modello · "+t.Name, s.Design, s.NaturalSeconds)
 		}
 	}
@@ -243,7 +243,7 @@ func relink(p *Project, old, key string) {
 			*v = key
 		}
 	}
-	for _, list := range [][]Segment{p.LeadIn, p.Sequence} {
+	for _, list := range [][]Segment{p.LeadIn, p.Sequence, p.LeadOut} {
 		for i := range list {
 			if list[i].File == old {
 				list[i].File = key
@@ -377,7 +377,7 @@ func (app *App) assetsAPI(w http.ResponseWriter, r *http.Request, local bool) {
 		t := in.Template
 		t.ID = token(12)
 		t.Name = strings.TrimSpace(t.Name)
-		if len(t.Name) == 0 || len(t.Name) > 120 || len(t.Sequence) > 128 || len(t.LeadIn) > 128 || len(cfg.Templates) >= 256 {
+		if len(t.Name) == 0 || len(t.Name) > 120 || len(t.Sequence) > 128 || len(t.LeadIn) > 128 || len(t.LeadOut) > 128 || len(cfg.Templates) >= 256 {
 			reject(w, 400, errors.New("Controlla nome e lunghezza del modello."))
 			return
 		}
@@ -405,7 +405,7 @@ func (app *App) assetsAPI(w http.ResponseWriter, r *http.Request, local bool) {
 			}
 		}
 		for _, t := range cfg.Templates {
-			relink(&Project{Sequence: t.Sequence, LeadIn: t.LeadIn}, in.File, in.Key)
+			relink(&Project{Sequence: t.Sequence, LeadIn: t.LeadIn, LeadOut: t.LeadOut}, in.File, in.Key)
 		}
 		if in.File != in.Key {
 			if cfg.Hidden == nil {

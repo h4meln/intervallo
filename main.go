@@ -25,6 +25,8 @@ type CardDesign struct {
 	Font, Position, Scale  string `json:",omitempty"`
 }
 type Project struct {
+	outroOnly                                       bool      // inspection copy only, when the film has already finished
+	LeadOut                                         []Segment `json:",omitempty"`
 	BreakMode                                       string    `json:",omitempty"`
 	ResumeAtMS                                      *int      `json:",omitempty"`
 	MaxWait                                         int       `json:",omitempty"`
@@ -405,6 +407,15 @@ func (catalog mediaCatalog) validate(p Project) error {
 		p.ResumeSeconds < 0 || p.ResumeSeconds > 86400)) {
 		return errors.New("Controlla il titolo, il punto di stacco e le durate.")
 	}
+	if len(p.LeadOut) > 128 {
+		return errors.New("Scegli al massimo 128 contenuti dopo il film.")
+	}
+	if err := catalog.validateItems(p.LeadOut, false); err != nil {
+		return fmt.Errorf("Dopo il film: %w", err)
+	}
+	if p.outroOnly {
+		return nil
+	}
 	if len(p.LeadIn) > 128 {
 		return errors.New("Scegli al massimo 128 contenuti prima del film.")
 	}
@@ -511,7 +522,7 @@ func (app *App) control(action string) error {
 		}
 		app.protect(action)
 	case "next":
-		if app.state.Phase != "lead" && app.state.Phase != "segment" {
+		if app.state.Phase != "lead" && app.state.Phase != "segment" && app.state.Phase != "outro" {
 			return errors.New("Nessun elemento da avanzare.")
 		}
 		if app.state.Minimum > 0 || app.state.Once {
@@ -580,8 +591,7 @@ func (app *App) tick() error {
 			app.state.Position = status.Time
 			app.positionMS = status.TimeMS
 			if app.full && app.state.Phase == "second" && status.TimeMS >= app.resumeMS+5000 {
-				app.finish("done")
-				return nil
+				return app.showOutro(0)
 			}
 			if app.full && p.BreakMode == "none" && app.state.Phase == "first" && status.TimeMS >= 5000 {
 				app.resumeMS = max(0, app.duration-5000)
@@ -600,9 +610,9 @@ func (app *App) tick() error {
 			if app.state.Phase == "first" && p.programmed() {
 				return errors.New("Il film è terminato prima dello stacco.")
 			}
-			app.finish("done")
+			return app.showOutro(0)
 		}
-	case "lead", "segment", "holding":
+	case "lead", "segment", "holding", "outro":
 		return app.tickItem(status)
 	case "opening":
 		if app.state.Remaining == 0 {

@@ -152,6 +152,7 @@ const standard = {
     ["test", "Prova lo stacco"],
   ],
   lead: [["next", "Passa al successivo"]],
+  outro: [["next", "Passa al successivo"]],
   first: [["break", "Anticipa intervallo"]],
   opening: [["closing", "Passa alla ripresa"]],
   loop: [
@@ -198,7 +199,7 @@ function controlButton(host, command, label, style, p, s) {
     break: "break",
     closing: "next",
     resume: "play",
-    next: "next",
+    next: s.Phase === "outro" && s.SegmentIndex === p.LeadOut?.length - 1 ? "check" : "next",
     shorten: "minus",
     extend: "plus",
     back10: "rewind",
@@ -246,7 +247,7 @@ function controlButton(host, command, label, style, p, s) {
           0,
         );
       const seconds =
-        sum(p.LeadIn || []) +
+        sum(p.LeadIn || []) + sum(p.LeadOut || []) +
         10 +
         (p.BreakMode === "none"
           ? 0
@@ -356,12 +357,10 @@ function controlButton(host, command, label, style, p, s) {
       extra.TargetMS = l.ReturnMS;
       if (
         !(await confirmAction(
-          "Tornare al film?",
-          title +
-            " · Ripresa a " +
-            precise(extra.TargetMS) +
-            ". Il pubblico vedrà di nuovo il film.",
-          "Torna al film",
+          l.AfterFilm ? "Tornare ai contenuti finali?" : "Tornare al film?",
+          l.AfterFilm ? title + " · Il pubblico vedrà di nuovo la scaletta dopo il film."
+            : title + " · Ripresa a " + precise(extra.TargetMS) + ". Il pubblico vedrà di nuovo il film.",
+          l.AfterFilm ? "Torna alla scaletta" : "Torna al film",
           "play",
         ))
       )
@@ -370,7 +369,7 @@ function controlButton(host, command, label, style, p, s) {
     if (cmd === "volume") extra.Volume = Number($("#live-volume").value);
 
     if (
-      command === "stop" &&
+      (command === "stop" || (command === "next" && s.Phase === "outro" && s.SegmentIndex === p.LeadOut?.length - 1)) &&
       !(await confirmAction(
         s.Rehearsal ? "Terminare la prova?" : "Terminare la proiezione?",
         l.appearance.Room +
@@ -459,7 +458,9 @@ function paint(data) {
   dockMenu();
   const has = Boolean(p.Film),
     film = ["first", "second"].includes(key);
-  const item = (key === "lead" ? p.LeadIn : p.Sequence)?.[s.SegmentIndex];
+  const items = key === "lead" ? p.LeadIn : key === "outro" ? p.LeadOut : p.Sequence;
+  const item = items?.[s.SegmentIndex];
+  const finalOutro = key === "outro" && s.SegmentIndex === items?.length - 1;
   picture($(".stage"), room ? "" : p.Cover);
   const manual =
     s.Manual || key === "holding" || (key === "closing" && !p.ResumeSeconds);
@@ -490,7 +491,7 @@ function paint(data) {
             ? "Film in corso"
             : phases[key];
   if (s.Manual && !l.Mask)
-    $("#phase").textContent = s.Minimum
+    $("#phase").textContent = key === "outro" ? "Dopo il film · Attesa" : s.Minimum
       ? "Attesa minima"
       : key === "holding"
         ? "Attesa ripresa"
@@ -498,6 +499,7 @@ function paint(data) {
   const labels = {
     idle: "Punto di stacco",
     lead: "Tempo prima del prossimo passaggio",
+    outro: finalOutro ? "Fine della proiezione tra" : "Prossimo contenuto tra",
     first: "All’intervallo",
     second: "Posizione nel film",
     opening: "Fine del cartello tra",
@@ -532,7 +534,7 @@ function paint(data) {
         : "In attesa da";
   const left = key === "first" ? l.UntilCut : s.Remaining;
   const timed =
-    ["lead", "first", "segment", "loop", "opening", "closing"].includes(key) &&
+    ["lead", "outro", "first", "segment", "loop", "opening", "closing"].includes(key) &&
     !manual &&
     (key !== "first" || timedBreak(p));
   $("#counter").textContent = has
@@ -554,6 +556,7 @@ function paint(data) {
     loop: p.LoopSeconds,
     closing: p.ResumeSeconds,
     lead: item?.Seconds,
+    outro: item?.Seconds,
     segment: item?.Seconds,
   }[key];
   const bar = $("#progress-time");
@@ -564,7 +567,7 @@ function paint(data) {
   }
   const cue = {
     idle: !timedBreak(p)
-      ? "La prova completa include anche i contenuti prima del film."
+      ? "La prova completa include i contenuti prima e dopo il film."
       : "Avvia il film per il pubblico oppure prova gli ultimi cinque secondi prima dello stacco.",
     first:
       p.BreakMode === "none"
@@ -576,14 +579,15 @@ function paint(data) {
     loop: "Puoi regolare il tempo o passare alla ripresa.",
     closing: "Il film ripartirà allo scadere.",
     lead: baseName(item?.File),
+    outro: baseName(item?.File),
     segment: baseName(item?.File),
     second: "La seconda parte del film è in proiezione.",
-    done: "Il film è arrivato alla fine.",
+    done: "La proiezione è terminata.",
   };
   const cueText = !has
     ? "Apri la preparazione e scegli il film."
     : (s.Error
-        ? s.Error + " Controlla la sala o conferma il ritorno al film."
+        ? s.Error + (l.AfterFilm ? " Controlla il contenuto finale e riprova." : " Controlla la sala o conferma il ritorno al film.")
         : "") ||
       (s.Paused
         ? "Fotogramma fermo a " + duration(s.Position) + "."
@@ -594,6 +598,7 @@ function paint(data) {
                 ? "Premi «Riprendi film» quando sei pronto."
                 : key === "lead" && s.SegmentIndex === p.LeadIn.length - 1
                   ? "Premi «Avvia il film ora» quando sei pronto."
+                  : finalOutro ? "Premi «Concludi proiezione» quando sei pronto."
                   : "Premi «Passa al successivo» quando sei pronto.") +
             (key === "holding"
               ? " Ripresa da " + duration(s.Position) + "."
@@ -605,7 +610,7 @@ function paint(data) {
             : cue[key] || "");
   const caption = $("#cue");
   if (caption.textContent !== cueText) {
-    if ((key === "lead" || key === "segment") && !s.Error && !s.Manual)
+    if ((key === "lead" || key === "segment" || key === "outro") && !s.Error && !s.Manual)
       caption.innerHTML = fileName(cueText);
     else caption.textContent = cueText;
   }
@@ -669,9 +674,10 @@ function paint(data) {
   $("#recovery").hidden = !saved || active(s);
   $("#quick").hidden = !l.Protected || !!l.Mask;
   transport.hidden = !film;
-  const next = ["lead", "segment"].includes(key)
-    ? (key === "lead" ? p.LeadIn : p.Sequence)?.[s.SegmentIndex + 1]
-    : null;
+  const next = ["lead", "segment", "outro"].includes(key)
+    ? items?.[s.SegmentIndex + 1]
+    : key === "second" || (key === "first" && p.BreakMode === "none")
+      ? p.LeadOut?.[0] : null;
   $("#next-media").hidden = !next;
   if (next) {
     $("#next-media").innerHTML =
@@ -717,7 +723,7 @@ function paint(data) {
       ["relink", "Ricollega film"],
       ["discard-recovery", "Abbandona recupero"],
     ])
-      if (!room || cmd !== "relink")
+      if ((!room || cmd !== "relink") && !(saved.State.Phase==="outro" && cmd==="relink"))
         add(
           "#recovery .actions",
           cmd,
@@ -733,7 +739,7 @@ function paint(data) {
       '<a class="button light" href="/prepara/film"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#film"></use></svg>Prepara proiezione</a>';
   else {
     if (!l.Protected) add("#full-action", "full", "Prova completa");
-    if (l.Mask) add("#commands", "return", "Torna al film", "primary");
+    if (l.Mask) add("#commands", "return", l.AfterFilm ? "Torna alla scaletta" : "Torna al film", "primary");
     else
       for (const [i, [cmd, label]] of (standard[key] || []).entries()) {
         if (
@@ -752,6 +758,7 @@ function paint(data) {
           cmd,
           s.Once && cmd === "next"
             ? "Conto alla rovescia in corso"
+            : finalOutro && cmd === "next" ? "Concludi proiezione"
             : last && cmd === "next"
               ? p.AutoResume
                 ? "Riprendi film ora"
@@ -806,7 +813,7 @@ function paint(data) {
       slider.oninput();
       slider.onchange = () => apply.click();
 
-      controlButton(
+      if (!finalOutro || s.Minimum || s.Once || l.Mask) controlButton(
         stop,
         "stop",
         s.Rehearsal ? "Termina prova" : "Termina proiezione",

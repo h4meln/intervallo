@@ -150,7 +150,7 @@ async function filmPage() {
       programmed: "Il film si fermerà al punto scelto.",
       manual:
         "Avvia la pausa dal telecomando. Il film ripartirà dal punto effettivo.",
-      none: "Film senza interruzioni. Puoi comunque aggiungere contenuti prima del film.",
+      none: "Film senza interruzioni. Puoi aggiungere contenuti prima e dopo il film.",
     }[mode];
     name.required = !!project.Film;
     const cutFields = $(".film-cut fieldset");
@@ -370,6 +370,7 @@ async function reviewPage(data) {
             for (const v of [
               ...(project.LeadIn || []),
               ...(project.Sequence || []),
+              ...(project.LeadOut || []),
             ])
               if (v.File === i.File) v.File = entry.Path;
             persist();

@@ -85,6 +85,7 @@ export const widgetNames = {
 export const phases = {
   idle: "Pronto",
   lead: "Prima del film",
+  outro: "Dopo il film",
   segment: "Intervallo",
   holding: "In attesa della ripresa",
   first: "Prima parte",
@@ -465,15 +466,22 @@ export function runList(p, phase = "", index = -1, handle) {
     baseName(s.File),
     stepLabel(p, s, false, duration),
   ]);
-  if (phase === "lead") phase = "lead-" + index;
+  const after = (p.LeadOut || []).map((s, i) => [
+    "outro-" + i,
+    s.Kind === "video" ? "film" : "image",
+    s.Kind === "video" ? "Video dopo il film" : "Cartello dopo il film",
+    baseName(s.File),
+    stepLabel(p, s, false, duration),
+  ]);
+  if (phase === "lead" || phase === "outro") phase += "-" + index;
   return (
     '<ol class="rundown' +
     (handle ? " sortable" : "") +
     '">' +
-    [...before, ...steps]
+    [...before, ...steps, ...after]
       .map(([key, glyph, title, file, time]) => {
-        const media = key.startsWith("item-") || key.startsWith("lead-");
-        const order = handle && (media || key === "first") ? " data-order" : "";
+        const media = key.startsWith("item-") || key.startsWith("lead-") || key.startsWith("outro-");
+        const order = handle && (media || key === "first" || key === "second") ? " data-order" : "";
         const grip = handle
           ? media
             ? handle(file || title)

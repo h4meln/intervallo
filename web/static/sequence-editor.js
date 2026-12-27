@@ -127,14 +127,15 @@ async function content(current, room, last) {
 
 export function intervalPage(p, room, persist, nextForm) {
   editSequence(p);
-  p.LeadIn ??= [];
   const none = p.BreakMode === "none";
   if (none) {
-    $("h1").textContent = "Prima della proiezione";
+    $("h1").textContent = "Prima e dopo il film";
     $(".page-head p:last-child").textContent =
-      "Il film scorrerà senza interruzioni. Puoi preparare un breve benvenuto.";
+      "Il film scorrerà senza interruzioni. Puoi aggiungere contenuti prima e dopo la proiezione.";
     $("#sequence").closest("section").hidden = true;
-    $(".film-divider").textContent = "Film intero";
+    $(".film-divider").lastChild.textContent = " Film intero";
+    $("#second-film").hidden = true;
+    $("#second-film").removeAttribute("data-order");
   }
   $("#save-template").onclick = async () => {
     const d = modal(
@@ -169,13 +170,14 @@ export function intervalPage(p, room, persist, nextForm) {
       for (const t of templates || []) {
         const b = document.createElement("button");
         b.className = "button model-action";
-        const count = (t.Sequence?.length || 0) + (t.LeadIn?.length || 0);
+        const count = (t.BreakMode === "none" ? 0 : t.Sequence?.length || 0) + (t.LeadIn?.length || 0) + (t.LeadOut?.length || 0);
         b.innerHTML = `<span class="tile-icon">${icon("list")}</span><span>${esc(t.Name)}
-        <small>${count} ${count === 1 ? "contenuto" : "contenuti"} · ${t.BreakMode === "none" ? "Solo prefilm" : t.AutoResume ? "Ripresa automatica" : "Ripresa manuale"}</small></span>${icon("arrow")}`;
+        <small>${count} ${count === 1 ? "contenuto" : "contenuti"} · ${t.BreakMode === "none" ? "Senza intervallo" : t.AutoResume ? "Ripresa automatica" : "Ripresa manuale"}</small></span>${icon("arrow")}`;
         b.onclick = () => {
           for (const key of [
             "Sequence",
             "LeadIn",
+            "LeadOut",
             "AutoResume",
             "MaxWait",
             "RepeatFinal",
@@ -200,6 +202,7 @@ export function intervalPage(p, room, persist, nextForm) {
   };
   const host = $("#sequence"),
     leadHost = $("#lead-sequence"),
+    outroHost = $("#outro-sequence"),
     add = $("#add-item");
   let busy = false;
   function waitError(error) {
@@ -222,18 +225,17 @@ export function intervalPage(p, room, persist, nextForm) {
       notice(e.message, true);
     }
   }
-  async function choose(index, before = false) {
+  async function choose(index, items = p.Sequence) {
     if (busy) return;
     notice("");
     busy = true;
-    const items = before ? p.LeadIn : p.Sequence;
     const form = $("#wizard-form");
     form.inert = true;
     try {
       const item = await content(
         items[index],
         room,
-        !before && index === items.length - 1,
+        items === p.Sequence && index === items.length - 1,
       );
       if (item) {
         items[index] = item;
@@ -251,17 +253,20 @@ export function intervalPage(p, room, persist, nextForm) {
     dismissToast("wait");
     syncLast(p);
     visibleClips.disconnect();
-    drawGroup(leadHost, p.LeadIn, true);
-    if (!none) drawGroup(host, p.Sequence, false);
+    drawGroup(leadHost, p.LeadIn, "lead");
+    drawGroup(outroHost, p.LeadOut, "outro");
+    $("#add-outro").disabled = p.LeadOut.length >= 128;
+    if (!none) drawGroup(host, p.Sequence, "pause");
     $("#empty-sequence").hidden = p.Sequence.length > 0;
     add.disabled = p.Sequence.length >= 128;
     $("#add-lead").disabled = p.LeadIn.length >= 128;
     persist();
   }
-  function drawGroup(container, items, before) {
+  function drawGroup(container, items, section) {
     container.replaceChildren();
     for (const [i, s] of items.entries()) {
-      const last = !before && i === items.length - 1,
+      const final = i === items.length - 1,
+        last = section === "pause" && final,
         video = s.Kind === "video";
       const once = playsOnce(p, s, last),
         manual = s.Advance === "manual";
@@ -270,11 +275,13 @@ export function intervalPage(p, room, persist, nextForm) {
         : video
           ? "Video in loop"
           : "Cartello";
-      const id = (before ? "lead-" : "pause-") + i,
+      const id = section + "-" + i,
         modeName = last ? "resume" : "advance-" + id;
       const nextLabel = last
         ? "Ripresa del film"
-        : before && i === items.length - 1
+        : section === "outro" && final
+          ? "Fine della proiezione"
+          : section === "lead" && final
           ? "Avvio del film"
           : "Passaggio al successivo";
       const article = document.createElement("article");
@@ -284,7 +291,7 @@ export function intervalPage(p, room, persist, nextForm) {
        <div class="item-info"><small>${i + 1} di ${items.length} · ${title}</small><h3>${fileName(s.Design?.Title || baseName(s.File))}</h3>
        <small class="resume-hint">${once ? "Un passaggio, poi appare il cartello di attesa." : manual ? (video ? "Il video si ripete fino al comando." : "Il cartello resta visibile fino al comando.") : last ? "Al termine il film riprende automaticamente." : video ? "Il video si ripete per il tempo impostato." : "L’immagine resta visibile per il tempo impostato."}</small>
        <div class="step-setting"><div><span class="step-label">${nextLabel}</span><div class="step-modes" role="radiogroup" aria-label="${nextLabel} · elemento ${i + 1}">${[
-         ["auto", "clock", last ? "Automatica" : "Automatico"],
+         ["auto", "clock", last || (section === "outro" && final) ? "Automatica" : "Automatico"],
          ["manual", "live", "Manuale"],
        ]
          .map(
@@ -320,11 +327,11 @@ export function intervalPage(p, room, persist, nextForm) {
         thumb.dataset.clip = s.File;
         visibleClips.observe(thumb);
       }
-      thumb.onclick = () => choose(i, before);
+      thumb.onclick = () => choose(i, items);
       article.querySelector(".remove").onclick = () => {
         items.splice(i, 1);
         draw();
-        (before ? $("#add-lead") : add).focus();
+        (section === "lead" ? $("#add-lead") : section === "outro" ? $("#add-outro") : add).focus();
       };
       if (manual) {
         const controls = document.createElement("div");
@@ -374,7 +381,9 @@ export function intervalPage(p, room, persist, nextForm) {
           "Attesa massima",
           last
             ? "Alla scadenza il film riparte da solo."
-            : "Alla scadenza avanza anche senza comando.",
+            : section === "outro" && final
+              ? "Alla scadenza la proiezione termina da sola."
+              : "Alla scadenza avanza anche senza comando.",
           "wait-limit",
           Math.max(300, s.MinWait || 0),
         );
@@ -437,7 +446,8 @@ export function intervalPage(p, room, persist, nextForm) {
   }
   reorderList($("#wizard-form"), "[data-order]", move);
   add.onclick = () => choose(p.Sequence.length);
-  $("#add-lead").onclick = () => choose(p.LeadIn.length, true);
+  $("#add-lead").onclick = () => choose(p.LeadIn.length, p.LeadIn);
+  $("#add-outro").onclick = () => choose(p.LeadOut.length, p.LeadOut);
   draw();
   nextForm(async () => {
     const bad = $(".step-error:not(:empty)");
@@ -448,7 +458,7 @@ export function intervalPage(p, room, persist, nextForm) {
       });
       return;
     }
-    for (const [i, s] of [...p.LeadIn, ...(none ? [] : p.Sequence)].entries()) {
+    for (const [i, s] of [...p.LeadIn, ...(none ? [] : p.Sequence), ...p.LeadOut].entries()) {
       if (
         (s.Advance === "auto" && (s.Seconds < 1 || s.Seconds > 86400)) ||
         s.MinWait > 86400 ||

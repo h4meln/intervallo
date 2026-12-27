@@ -135,6 +135,8 @@ func (s PlaybackSession) valid() bool {
 		return true
 	case "segment", "holding":
 		return s.State.SegmentIndex < len(s.Project.Sequence)
+	case "outro":
+		return s.State.SegmentIndex < len(s.Project.LeadOut)
 	case "lead":
 		return s.State.SegmentIndex < len(s.Project.LeadIn)
 	}
@@ -270,7 +272,7 @@ func rehearsal(p Project, duration int) Project {
 		p.Sequence = append(p.Sequence, Segment{Kind: "image", File: p.Closing})
 	}
 	p.AutoResume = true
-	for _, list := range [][]Segment{p.LeadIn, p.Sequence} {
+	for _, list := range [][]Segment{p.LeadIn, p.Sequence, p.LeadOut} {
 		for i, x := range list {
 			n := 2
 			if x.Kind == "video" {
@@ -370,7 +372,7 @@ func (app *App) fail(err error) {
 		return
 	}
 	if app.vlc != nil && app.vlc.screen.alive() {
-		if app.taken && !app.state.Rehearsal && app.state.Phase != "second" && app.active != nil {
+		if app.taken && !app.state.Rehearsal && app.state.Phase != "second" && !app.afterFilm() && app.active != nil {
 			// A broken interval asset must not trap recovery on the same asset.
 			s := *app.active
 			s.State = State{Phase: "second", Position: app.resumeMS / 1000}
@@ -398,17 +400,24 @@ func (app *App) restore(s PlaybackSession) error {
 	switch s.State.Phase {
 	case "first", "second":
 		err = app.enter(s.State.Phase, p.Film, s.PositionMS, 0)
-	case "segment", "holding", "lead":
+	case "segment", "holding", "lead", "outro":
 		i := s.State.SegmentIndex
+		if s.State.Phase == "outro" && !s.State.Manual && s.RemainingMS == 0 {
+			// A failed opening has no timer yet. Initialize the item rather
+			// than overwriting its new deadline with the empty checkpoint.
+			return app.showOutro(i)
+		}
 		lead := s.State.Phase == "lead"
-		item := p.item(lead, i)
+		item := p.phaseItem(s.State.Phase, i)
 		if s.State.Still || s.State.Phase == "holding" && item.once() {
 			err = app.waitAfterCountdown(s.State.Phase, i, item, s.State.Position)
 		} else {
 			if item.Kind == "video" {
 				app.itemStart = s.ItemMS
 			}
-			if lead {
+			if s.State.Phase == "outro" {
+				err = app.showOutro(i)
+			} else if lead {
 				err = app.leadIn(i)
 			} else {
 				err = app.showSegment(i)

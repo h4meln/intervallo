@@ -117,11 +117,46 @@ func (app *App) leadIn(i int) error {
 	}
 	return app.playItem("lead", i, p.item(true, i), 0)
 }
+func (p Project) phaseItem(phase string, i int) Segment {
+	if phase == "outro" {
+		return p.LeadOut[i]
+	}
+	return p.item(phase == "lead", i)
+}
+func (app *App) afterFilm() bool {
+	return app.state.Phase == "outro" || app.state.Phase == "error" && app.active != nil && app.active.State.Phase == "outro"
+}
+
+// Only natural completion (including the shortened rehearsal) reaches here.
+// Stopping or losing the projection window never launches the closing list.
+func (app *App) showOutro(i int) error {
+	p := app.show()
+	if i >= len(p.LeadOut) {
+		app.finish("done")
+		return nil
+	}
+	app.early = false
+	app.positionMS = app.duration
+	app.state = State{Phase: "outro", SegmentIndex: i, Position: app.duration / 1000, Rehearsal: app.state.Rehearsal}
+	if app.active != nil {
+		// Retain the failed item for a retry, never jump back into the film.
+		next := *app.active
+		next.State = app.state
+		next.PositionMS = app.positionMS
+		next.ItemMS, next.RemainingMS, next.Elapsed = 0, 0, 0
+		next.Early = false
+		app.active = &next
+	}
+	return app.playItem("outro", i, p.LeadOut[i], app.duration/1000)
+}
 func (app *App) advanceItem() error {
 	if app.state.Minimum > 0 || app.state.Once {
 		return errors.New("Attendi il tempo minimo prima di proseguire.")
 	}
 	i := app.state.SegmentIndex + 1
+	if app.state.Phase == "outro" {
+		return app.showOutro(i)
+	}
 	if app.state.Phase == "lead" {
 		return app.leadIn(i)
 	}
@@ -185,7 +220,7 @@ func (app *App) tickItem(status Playback) error {
 	if st.Phase == "lead" && app.vlc != nil {
 		app.vlc.primeFrame()
 	}
-	item := app.show().item(st.Phase == "lead", st.SegmentIndex)
+	item := app.show().phaseItem(st.Phase, st.SegmentIndex)
 	if st.Manual {
 		st.Minimum = max(0, item.MinWait-app.elapsed())
 	}

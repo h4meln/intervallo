@@ -521,7 +521,7 @@ func (app *App) saveDraft(w http.ResponseWriter, r *http.Request) {
 	if p.Name == "" {
 		p.Name = "Proiezione senza titolo"
 	}
-	if len([]rune(p.Name)) > 120 || len(p.Sequence) > 128 || len(p.LeadIn) > 128 {
+	if len([]rune(p.Name)) > 120 || len(p.Sequence) > 128 || len(p.LeadIn) > 128 || len(p.LeadOut) > 128 {
 		reject(w, 400, errors.New("Controlla il titolo e la lunghezza della scaletta."))
 		return
 	}

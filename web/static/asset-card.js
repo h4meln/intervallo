@@ -5,10 +5,11 @@ import { stepLabel } from "./plan.js";
 export function templateCard(t, refresh) {
   const card = document.createElement("article");
   card.className = "panel asset template-card";
-  const steps = [...(t.LeadIn || []), ...(t.Sequence || [])];
+  const pause = t.BreakMode === "none" ? [] : t.Sequence || [];
+  const steps = [...(t.LeadIn || []), ...pause, ...(t.LeadOut || [])];
   const description =
     t.BreakMode === "none"
-      ? "Solo prefilm"
+      ? "Senza intervallo"
       : t.AutoResume
         ? "Ripresa automatica"
         : "Ripresa manuale";
@@ -17,7 +18,7 @@ export function templateCard(t, refresh) {
     <h3>${esc(t.Name)}</h3>
     <small>${steps.length} ${steps.length === 1 ? "contenuto" : "contenuti"} · ${description}</small>
   </div><ol class="model-steps" tabindex="0" aria-label="Contenuti del modello">
-  ${steps.map((x, i) => `<li>${icon(x.Kind === "video" ? "film" : "image")}${fileName(baseName(x.File))}<span>${stepLabel(t, x, i === steps.length - 1 && !!t.Sequence?.length, duration)}</span></li>`).join("")}
+  ${steps.map((x, i) => `<li>${icon(x.Kind === "video" ? "film" : "image")}${fileName(baseName(x.File))}<span>${stepLabel(t, x, x === pause.at(-1), duration)}</span></li>`).join("")}
   </ol><div class="actions"><button class="button subtle">${icon("trash")} Rimuovi modello</button></div>`;
   const b = card.querySelector("button");
   b.onclick = () =>

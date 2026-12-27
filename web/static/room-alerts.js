@@ -27,7 +27,9 @@ export function roomInfo(v) {
       "play",
       "Attesa operatore",
       v.Control
-        ? s.Phase === "lead" || s.Phase === "segment"
+        ? s.Phase === "outro" && s.SegmentIndex === d.project.LeadOut?.length - 1
+          ? "Puoi concludere la proiezione"
+          : s.Phase === "outro" || s.Phase === "lead" || s.Phase === "segment"
           ? "Puoi avanzare nella scaletta"
           : "Puoi riprendere il film"
         : "In attesa di un comando",

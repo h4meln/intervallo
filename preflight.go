@@ -66,6 +66,15 @@ func (p Project) sources() []Source {
 			}
 		}
 	}
+	if p.outroOnly {
+		files = nil
+	}
+	for i, s := range p.LeadOut {
+		files = append(files, Source{fmt.Sprintf("Dopo il film %d", i+1), s.File, s.Kind})
+		if s.once() {
+			files = append(files, Source{"Attesa", "studio/Ripresa.jpg", "image"})
+		}
+	}
 	return files
 }
 func networkFile(path string) bool {
@@ -203,6 +212,14 @@ func recoveryPlan(p Project, s *PlaybackSession, cmd Command) (Project, int) {
 	}
 	p.LeadIn = nil
 	switch s.State.Phase {
+	case "outro":
+		p.BreakMode = "none"
+		p.outroOnly = true
+		p.LeadOut = p.LeadOut[i:]
+		if s.State.Still {
+			p.LeadOut = append([]Segment{{Kind: "image", File: "studio/Ripresa.jpg", Seconds: 1}}, p.LeadOut[1:]...)
+		}
+		return p, 0
 	case "first":
 		return p, s.PositionMS
 	case "second":
@@ -316,7 +333,7 @@ func (c mediaCatalog) inspectFiles(ctx context.Context, p Project, screen string
 			} else {
 				i.Millis, e = durationMS(path)
 				points := []int{0}
-				if idx == 0 && e == nil {
+				if idx == 0 && !p.outroOnly && e == nil {
 					points[0] = startMS
 					r.Film = stamp(path)
 					r.Millis = i.Millis
@@ -361,7 +378,7 @@ func (c mediaCatalog) inspectFiles(ctx context.Context, p Project, screen string
 					if live && point != 0 {
 						continue
 					}
-					e = sample(ctx, path, point, idx == 0)
+					e = sample(ctx, path, point, idx == 0 && !p.outroOnly)
 				}
 			}
 		}

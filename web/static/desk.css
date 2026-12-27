@@ -735,11 +735,11 @@ file-name[overflowing] > span {
   background: var(--soft);
   border-radius: 8px;
 }
-#lead-sequence {
+#lead-sequence, #outro-sequence {
   display: grid;
   gap: 12px;
 }
-#lead-sequence:not(:empty) {
+#lead-sequence:not(:empty), #outro-sequence:not(:empty) {
   margin: 12px 0;
 }
 .sequence-item .item-order .drag-grip {

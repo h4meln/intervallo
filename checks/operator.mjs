@@ -117,6 +117,13 @@ function simulateRooms() {
         });
         Object.assign(body.live, { UntilCut: 0, Elapsed: 5 });
       }
+      if (window.outro) {
+        body.live.AfterFilm=true;
+        body.live.project.LeadOut=[{Kind:"image",File:"studio/Ripresa.jpg",Advance:"manual"}];
+        Object.assign(body.live.state,{Phase:"outro",Manual:true,Minimum:window.finalMin || 0,Remaining:0,SegmentIndex:0});
+        body.live.UntilCut=0;
+        body.live.Mask=window.covered ? "black" : "";
+      }
       body.state = body.live.state;
       body.project = body.live.project;
     }
@@ -252,7 +259,18 @@ export async function checkOperator({
   await wait("!!window.releasePoll");
   await click("[data-command=next]");
   await wait("window.advances===1 && !!document.querySelector('[data-command=pause]')",2000);
-  await run("window.releasePoll();window.recovery=true");
+  await run("window.releasePoll();window.outro=true;window.finalMin=3");
+  await wait("document.querySelector('[data-command=next]')?.disabled && document.querySelector('#phase').textContent.includes('Dopo il film')");
+  await run("window.finalMin=0");
+  await wait("document.querySelector('[data-command=next]')?.textContent.includes('Concludi proiezione') && !document.querySelector('[data-command=next]').disabled");
+  await wait("document.querySelector('#rundown .current')?.textContent.includes('dopo il film')");
+  await screen("dopo-film-telecomando");
+  await click("[data-command=next]");
+  await wait("document.activeElement.id==='no'");
+  await click("#no");
+  await run("window.covered=true");
+  await wait("document.querySelector('[data-command=return]')?.textContent.includes('Torna alla scaletta')");
+  await run("window.recovery=true");
   await wait("!!document.querySelector('[data-command=discard-recovery]')");
   await click("[data-command=discard-recovery]");
   await wait("document.activeElement.id==='no'");

@@ -22,19 +22,23 @@ function expandLegacy(p) {
   p.AutoResume = p.ResumeSeconds > 0;
 }
 export function moveSegment(p, from, to) {
-  const order = [...(p.LeadIn || []), null, ...p.Sequence];
+  const continuous = p.BreakMode === "none";
+  const first = Symbol(), second = Symbol();
+  const order = [...(p.LeadIn || []), first,
+    ...(continuous ? [] : [...p.Sequence, second]), ...(p.LeadOut || [])];
   const moved = order[from];
-  if (!moved || !Number.isInteger(to) || to < 0 || to >= order.length)
+  if (!moved || moved === first || moved === second || !Number.isInteger(to) || to < 0 || to >= order.length)
     return false;
   order.splice(from, 1);
   order.splice(to, 0, moved);
-  const split = order.indexOf(null);
-  if (p.BreakMode !== "none" && split === order.length - 1)
+  const a = order.indexOf(first), b = continuous ? a : order.indexOf(second);
+  if (!continuous && b === a + 1)
     throw new Error("Conserva almeno un contenuto nell’intervallo.");
-  if (split > 128 || order.length - split - 1 > 128)
+  if (a > 128 || b - a - 1 > 128 || order.length - b - 1 > 128)
     throw new Error("Puoi inserire fino a 128 contenuti per sezione.");
-  p.LeadIn = order.slice(0, split);
-  p.Sequence = order.slice(split + 1);
+  p.LeadIn = order.slice(0, a);
+  if (!continuous) p.Sequence = order.slice(a + 1, b);
+  p.LeadOut = order.slice(b + 1);
   syncLast(p);
   return true;
 }
@@ -69,7 +73,8 @@ export function syncLast(p) {
 export function editSequence(p) {
   expandLegacy(p);
   p.LeadIn ??= [];
-  for (const item of p.LeadIn) item.Advance ||= "auto";
+  p.LeadOut ??= [];
+  for (const item of [...p.LeadIn, ...p.LeadOut]) item.Advance ||= "auto";
   for (const [i, s] of p.Sequence.entries()) {
     if (s.Advance) continue;
     const last = i === p.Sequence.length - 1;

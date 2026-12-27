@@ -33,7 +33,7 @@ type Snapshot struct {
 	Timestamp                                           int64
 	PositionMS, DurationMS, ResumeMS, Elapsed, UntilCut int
 	End, Mask, Warning, Probe, AudioName                string
-	Early, Full, Protected                              bool
+	Early, Full, Protected, AfterFilm                   bool
 	Sound                                               SoundSettings
 	Project                                             Project    `json:"project"`
 	State                                               State      `json:"state"`
@@ -46,10 +46,11 @@ func (app *App) snapshot() Snapshot {
 	st := app.state
 	s := Snapshot{RoomID: app.config.RoomID, Version: app.version, Sequence: app.sequence, Timestamp: time.Now().UnixMilli(), Project: p, State: st, Appearance: app.config.Appearance, Revision: revision(p), PositionMS: app.positionMS, ResumeMS: app.resumeMS, DurationMS: app.duration, Mask: app.mask, Protected: app.vlc != nil, Full: app.full, Early: app.early, Sound: app.config.Output, Probe: app.lastProbe}
 	s.ReturnMS = app.positionMS
+	s.AfterFilm = app.afterFilm()
 	if !app.running() {
 		s.Interrupted = app.pending
 	}
-	if app.taken && !app.filmPhase() && (app.state.Phase != "error" || app.active != nil && app.active.State.Phase != "second") {
+	if app.taken && !s.AfterFilm && !app.filmPhase() && (app.state.Phase != "error" || app.active != nil && app.active.State.Phase != "second") {
 		s.ReturnMS = app.resumeMS
 	}
 	if d, e := chooseDisplay(app.config.Display); e == nil {
@@ -106,7 +107,7 @@ func (app *App) prediction() string {
 			seconds += v.Seconds
 		}
 	}
-	if st.Phase != "second" && p.BreakMode != "none" {
+	if st.Phase != "second" && st.Phase != "outro" && p.BreakMode != "none" {
 		if !app.inBreak() {
 			if !p.programmed() {
 				return "Fine da definire"
@@ -142,6 +143,17 @@ func (app *App) prediction() string {
 			}
 
 		}
+	}
+	tail := p.LeadOut
+	if st.Phase == "outro" {
+		seconds = st.Remaining
+		tail = tail[st.SegmentIndex+1:]
+	}
+	for _, item := range tail {
+		if item.Advance == "manual" {
+			return "Fine da definire"
+		}
+		seconds += item.Seconds
 	}
 	return "Fine prevista alle " + time.Now().Add(time.Duration(seconds)*time.Second).Format("15:04")
 }
@@ -254,6 +266,22 @@ func (app *App) execute(ctx context.Context, c Command) (s Snapshot, err error) 
 	case "return":
 		if app.vlc == nil || app.mask == "" || app.active == nil {
 			return s, errors.New("Nessuna protezione attiva.")
+		}
+		if app.afterFilm() {
+			if err = app.checkOutputs(); err != nil {
+				return
+			}
+			app.mask = ""
+			saved := *app.active
+			if app.state.Phase == "error" || app.state.Rehearsal {
+				err = app.showOutro(saved.State.SegmentIndex)
+			} else {
+				err = app.restore(saved)
+			}
+			if err != nil {
+				app.fail(err)
+			}
+			break
 		}
 		pos := app.snapshot().ReturnMS
 		phase := "first"
@@ -389,6 +417,10 @@ func (app *App) start(ctx context.Context, c Command) error {
 	if err := app.checkTarget(c); err != nil {
 		return err
 	}
+	if plan.outroOnly {
+		report.Film = old.Film
+		report.Millis = old.PositionMS
+	}
 	if restore && report.Film != old.Film && c.Relink == "" {
 		return errors.New("Il film è cambiato. Ricollega il file e conferma la verifica.")
 	}
@@ -430,7 +462,7 @@ func (app *App) start(ctx context.Context, c Command) error {
 				saved.Taken = true
 			}
 		}
-		if saved.PositionMS >= report.Millis {
+		if !plan.outroOnly && saved.PositionMS >= report.Millis {
 			err = errors.New("Il punto salvato supera la durata. Scegli un altro punto.")
 		} else {
 			if c.Command == "point" && !old.Taken && p.programmed() && saved.PositionMS >= p.cutMS() && c.Cross == "break" {
