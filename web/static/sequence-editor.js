@@ -146,7 +146,7 @@ export function intervalPage(p, room, persist, nextForm) {
           Template: { ...p, Name: $("#model-name").value },
         });
         d.close();
-        notice("Modello disponibile in Libreria.");
+        notice("Modello salvato in Repertorio › Scalette.");
       } catch (e) {
         $("#model-name").setCustomValidity(e.message);
         $("#model-name").reportValidity();
@@ -156,7 +156,7 @@ export function intervalPage(p, room, persist, nextForm) {
   };
   $("#load-template").onclick = async () => {
     try {
-      const { templates } = await api("assets");
+      const { templates } = await api("assets?view=templates");
       const d = modal(
         "Usa modello",
         "<p>Sostituisci la scaletta con una copia modificabile. Il film non cambia.</p>",

@@ -223,21 +223,6 @@
 .station-grid .button {
   margin-top: 8px;
 }
-.station-grid #roots {
-  list-style: none;
-  padding: 0;
-}
-.station-grid #roots li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
-  overflow-wrap: anywhere;
-}
-.station-grid #roots .icon {
-  flex: none;
-}
 .station-service {
   background: var(--rail);
 }

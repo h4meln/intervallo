@@ -1,351 +1,358 @@
 import {
-  $,
-  api,
-  boot,
-  esc,
-  baseName,
-  fileName,
-  duration,
-  modal,
-  icon,
-  confirmAction,
-  notice,
-  action,
+  $, api, boot, esc, baseName, fileName, modal, icon, confirmAction, notice, action,
 } from "./core.js";
-import { pickFile } from "./media.js";
+import { drawCard, cardPresets } from "./media.js";
 import { addSource } from "./asset-source.js";
-import { stepLabel } from "./plan.js";
-const filters =
-  '<div class="asset-filter"><label>Cerca nella libreria<span class="asset-search">' +
-  icon("search") +
-  '<input type="search" id="asset-search" placeholder="Nome del file o del modello"></span></label><label>Tipo<select id="type"><option value="">Tutti i contenuti</option><option value="image">Immagini</option><option value="video">Video</option><option value="design">Cartelli modificabili</option><option value="template">Modelli</option><option value="missing">Da ricollegare</option></select></label></div><div id="asset-count" role="status"></div><div id="shelf"></div>';
-function sourceButtons(kind, current) {
+import { mediaCard, templateCard } from "./asset-card.js";
+
+function toolbar({current, kind}, selecting) {
   return `<div class="asset-toolbar">
-  <button type="button" class="button primary" id="new-asset">${icon("plus")}${kind ? "Aggiungi file" : "Aggiungi contenuto"}</button>
-  <button type="button" class="button" data-source="stock">${icon("archive")}Repertorio</button>
-  ${current?.Design ? '<button type="button" class="button" id="edit-design">' + icon("edit") + "Modifica cartello</button>" : ""}
- </div>`;
+    <button type="button" class="button primary" id="new-asset">${icon("plus")}${selecting && kind ? "Aggiungi file" : "Aggiungi contenuti"}</button>
+    <button type="button" class="button" data-source="stock"></button>
+    ${current?.Design ? '<button type="button" class="button" id="edit-design">' + icon("edit") + "Modifica cartello</button>" : ""}
+  </div>`;
 }
-export async function chooseAsset(options = {}) {
-  const { kind, title = "Scegli dalla libreria", current } = options;
-  const d = modal(title, sourceButtons(kind, current) + filters);
-  $("#type option[value=template]").remove();
-  if (kind) {
-    $("#type").closest("label").remove();
-    $(".asset-filter").classList.add("fixed-kind");
+
+function folderCard(folder, open, detach) {
+  const card = document.createElement("article");
+  const imported = folder.Path === "import/";
+  const root = folder.Path.endsWith("/");
+  const detail = folder.Location || (imported ? "File caricati dai dispositivi" : root ? "Cartella della sala" : "Sottocartella");
+  card.className = "panel asset folder-card";
+  card.dataset.folder = folder.Path;
+  card.innerHTML = `<button type="button" class="folder-open" aria-label="Apri cartella ${esc(folder.Name)}">
+    <span class="sample folder-cover">
+      <svg viewBox="0 0 100 80" aria-hidden="true">
+        <path d="M7 64V16a7 7 0 0 1 7-7h23l11 10h38a7 7 0 0 1 7 7v38a7 7 0 0 1-7 7H14a7 7 0 0 1-7-7Z"/>
+        <rect x="15" y="24" width="70" height="32" rx="4"/>
+        <path d="M6 38q-1-6 6-6h76q7 0 6 6l-3 27q-1 6-7 6H16q-6 0-7-6Z"/>
+      </svg>
+    </span>
+    <span class="folder-name">${fileName(folder.Name)}${icon("arrow")}</span>
+    <span class="folder-location">${icon(imported ? "upload" : folder.Location?.startsWith("\\\\") ? "network" : root ? "display" : "folder")}${fileName(detail)}</span>
+    <span class="folder-action">Apri cartella${icon("arrow")}</span>
+    </button>`;
+  card.querySelector("button").onclick = () => open(folder.Path);
+  if (folder.CanDetach && detach) {
+    const remove = document.createElement("button");
+    remove.className = "folder-detach";
+    remove.type = "button";
+    remove.title = "Scollega " + folder.Name;
+    remove.setAttribute("aria-label", "Scollega cartella " + folder.Name);
+    remove.innerHTML = icon("trash");
+    remove.onclick = () => action(remove, () => detach(folder));
+    card.append(remove);
   }
-  let selected, source;
-  const closed = new Promise((resolve) =>
-    d.addEventListener("close", resolve, { once: true }),
-  );
-  const start = (key) => {
-    source = key;
-    d.close();
+  return card;
+}
+
+function creationCard(title, subtitle, glyph, click, preset) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "stock-card panel asset";
+  const image = preset
+    ? '<canvas width="640" height="360" aria-hidden="true"></canvas>'
+    : '<img src="/static/leader.webp" alt="">';
+  b.innerHTML = `<span class="sample">${image}<span class="create-badge">${icon("plus")}</span></span>
+    <strong>${icon(glyph)}${esc(title)}</strong><small>${esc(subtitle)}</small>`;
+  if (preset) drawCard(b.querySelector("canvas"), preset);
+  b.onclick = () => action(b, click);
+  return b;
+}
+
+function assetLocation(asset) {
+  if (asset.Kind === "folder" || asset.File.startsWith("linked/")) return {};
+  if (asset.Design) return {tab:"models"};
+  if (asset.File.startsWith("studio/")) return {tab:asset.Kind === "video" ? "videos" : "ready"};
+  if (asset.File.startsWith("import/")) return {path:"import/"};
+  const parent = asset.File.slice(0,asset.File.lastIndexOf("/"));
+  return {path:parent.includes("/") ? parent : parent + "/"};
+}
+
+const tabs = [
+  ["ready","Cartelli pronti","image"],
+  ["models","Personalizzabili","edit"],
+  ["videos","Video","film"],
+  ["templates","Scalette","list"],
+];
+
+function locationState() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const tab = params.get("repertorio");
+  if (tabs.some(([key]) => key === tab)) return {tab};
+  return {path:params.get("cartella") || ""};
+}
+
+function storeLocation({path, tab}) {
+  const params = new URLSearchParams();
+  if (tab) params.set("repertorio", tab);
+  else if (path) params.set("cartella", path);
+  const target = location.pathname + location.search + (params.size ? "#" + params : "");
+  if (location.pathname + location.search + location.hash !== target)
+    history.pushState(null, "", target);
+}
+
+// The page and the projection picker share the same folders, filters and stock.
+function library(host, options, start, choose) {
+  const selecting = !!choose;
+  const {kind, current, room} = options;
+  const actions = selecting ? host : $(".page-head .actions");
+  actions.innerHTML = toolbar(options, selecting);
+  const container = document.createElement("div");
+  container.className = "collection-body";
+  host.append(container);
+  const switcher = actions.querySelector("[data-source=stock]");
+  const fresh = actions.querySelector("#new-asset");
+  const observer = new IntersectionObserver((entries) => {
+    for (const {target, isIntersecting} of entries) {
+      if (!target.isConnected) continue;
+      if (isIntersecting) target.preload = "metadata";
+      else target.pause();
+    }
+  });
+  let state = {}, previousPath = "", request, shelf, count, search, type, data;
+  function clear() {
+    observer.disconnect();
+    for (const v of container.querySelectorAll("video")) {
+      v.pause();
+      v.removeAttribute("src");
+      v.load();
+    }
+    shelf?.replaceChildren();
+  }
+  function stop() {
+    request?.abort();
+    clear();
+  }
+  async function create(source, variant = current) {
+    if (selecting) return start(source, state);
+    const asset = await addSource({room, current: variant, source, acceptFolder: true});
+    if (!asset) return;
+    await render(assetLocation(asset), true);
+    const card = Array.from(shelf.children).find((card) =>
+      asset.Kind === "folder" ? card.dataset.folder === asset.Path : card.dataset.file === asset.File,
+    );
+    if (card) {
+      card.classList.add("recent-asset");
+      card.scrollIntoView({block:"nearest"});
+    }
+    notice(asset.Kind === "folder" ? "Cartella collegata · " + asset.Name :
+      "Contenuto disponibile · " + (asset.Design?.Title || baseName(asset.File)));
+  }
+  fresh.onclick = () => action(fresh, () => create("file"));
+  switcher.onclick = () => {
+    if (state.tab) navigate({path:previousPath});
+    else {
+      previousPath = state.path || "";
+      navigate({tab:kind === "video" ? "videos" : "ready"});
+    }
   };
-  $("#new-asset").onclick = () => start(kind || "new");
-  $("[data-source=stock]").onclick = () => start("stock");
-  if ($("#edit-design")) $("#edit-design").onclick = () => start("design");
-  const shelf = $("#shelf");
-  shelf.textContent = "Apertura libreria…";
-  populate(
-    (asset) => {
+  if (current?.Design) actions.querySelector("#edit-design").onclick = () => create("design");
+
+  const navigate = (next) => {
+    if (!selecting) notice("");
+    return render(next, true);
+  };
+  const open = (path) => navigate({path});
+  const refresh = () => load();
+  async function detach(folder) {
+    const deps = folder.Used?.length ? "In uso in «" + folder.Used.join("», «") + "». " : "";
+    if (!await confirmAction("Scollegare «" + folder.Name + "»?",
+      deps + "I file sul disco restano intatti. La sala e i dispositivi associati perderanno l’accesso tramite questa cartella. Per ripristinarlo, ricollega lo stesso percorso.",
+      "Scollega cartella", "trash")) return;
+    await api("storage", {Action:"detach", Path:folder.Path});
+    await refresh();
+    notice("Cartella scollegata · " + folder.Name);
+  }
+  function crumbs(root) {
+    const nav = container.querySelector(".asset-path");
+    nav.replaceChildren();
+    function part(name, path, active) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = name;
+      b.title = name;
+      if (active) b.setAttribute("aria-current","page");
+      else b.onclick = () => open(path);
+      nav.append(b);
+    }
+    part("Libreria", "", false);
+    if (!root) return;
+    const [id, ...parts] = state.path.replace(/\/$/,"").split("/");
+    let key = id + "/";
+    part(root, key, !parts.length);
+    for (const [i, name] of parts.entries()) {
+      key += (i ? "/" : "") + name;
+      part(name, key, i === parts.length - 1);
+    }
+  }
+  function render(next, remember = false) {
+    stop();
+    state = next;
+    if (!selecting && remember) storeLocation(state);
+    if (selecting) $("#dialog").scrollTop = 0;
+    const stock = Boolean(state.tab);
+    const showType = !kind && !stock;
+    switcher.innerHTML = stock ? icon("back") + "I miei file" : icon("archive") + "Repertorio";
+    if (!selecting) {
+      $("h1").textContent = stock ? "Repertorio" : "Libreria";
+      $(".page-head p:last-child").textContent = stock
+        ? "Personalizza i cartelli, prepara un conto alla rovescia o ritrova le scalette salvate."
+        : options.local ? "Collega file e cartelle da questo PC o dalla rete della sala." : "Sfoglia le cartelle della sala o carica un file dal dispositivo.";
+    }
+    const availableTabs = tabs.filter(([key]) => key === "templates" ? !selecting :
+      kind === "video" ? key === "videos" : kind !== "image" || key !== "videos");
+    container.innerHTML = `
+      ${state.path ? '<nav class="asset-path" aria-label="Percorso della cartella"></nav>' : ""}
+      ${stock && availableTabs.length > 1 ? `<div class="stock-filters" role="group" aria-label="Tipo di repertorio">
+        ${availableTabs.map(([key,label,glyph]) => `<button type="button" data-shelf="${key}" aria-pressed="${state.tab===key}">${icon(glyph)}${label}</button>`).join("")}</div>` : ""}
+      <div class="asset-filter${showType ? "" : " fixed-kind"}">
+        <label>${stock ? "Cerca nel repertorio" : state.path ? "Cerca in questa cartella" : "Cerca nella libreria"}
+          <span class="asset-search">${icon("search")}<input type="search" id="asset-search" placeholder="${stock ? "Nome o titolo" : "Nome del file o della cartella"}"></span>
+        </label>
+        ${showType ? `<label>Tipo<select id="type"><option value="">Tutti i contenuti</option><option value="image">Immagini</option><option value="video">Video</option>${!state.path && !selecting ? '<option value="missing">Da ricollegare</option>' : ""}</select></label>` : ""}
+        ${state.tab==="models" ? `<button type="button" class="button" id="design-card">${icon("edit")}Crea cartello</button>` : ""}
+      </div>
+      <div id="asset-count" role="status"></div><div id="shelf"></div>`;
+    if (state.path) crumbs("");
+    for (const b of container.querySelectorAll("[data-shelf]"))
+      b.onclick = () => navigate({tab:b.dataset.shelf});
+    const design = container.querySelector("#design-card");
+    if (design) design.onclick = () => action(design, () => create("design"));
+    search = container.querySelector("#asset-search");
+    type = container.querySelector("#type");
+    shelf = container.querySelector("#shelf");
+    count = container.querySelector("#asset-count");
+    search.oninput = () => { if (data) draw(); };
+    if (type) type.onchange = () => {
+      if (!data || type.value === "missing" || data.missing) load();
+      else draw();
+    };
+    return load();
+  }
+  async function load() {
+    stop();
+    data = null;
+    const pending = new AbortController();
+    request = pending;
+    const missing = type?.value === "missing";
+    const view = state.tab ? "stock" : missing ? "missing" : "files";
+    count.textContent = "Apertura in corso…";
+    try {
+      const result = await api("assets?" + new URLSearchParams({view,path:state.path || ""}),
+        undefined, {signal:pending.signal});
+      if (pending.signal.aborted || !container.isConnected) return;
+      data = {...result,missing};
+      if (state.path) crumbs(data.root);
+      draw();
+    } catch (e) {
+      if (pending.signal.aborted) return;
+      count.textContent = e.message;
+      shelf.innerHTML = `<button class="button" type="button">${icon("reset")}Riprova</button>`;
+      shelf.firstElementChild.onclick = refresh;
+    }
+  }
+  function draw() {
+    clear();
+    const filter = kind || type?.value;
+    const query = search.value.toLocaleLowerCase().trim();
+    const matches = (...words) => words.filter(Boolean).join(" ").toLocaleLowerCase().includes(query);
+    for (const folder of data.folders) {
+      if (matches(folder.Name, folder.Location))
+        shelf.append(folderCard(folder, open, selecting ? null : detach));
+    }
+    const tab = state.tab;
+    if (tab === "templates") {
+      for (const t of data.templates || [])
+        if (matches(t.Name)) shelf.append(templateCard(t, refresh));
+    }
+    if (tab === "models") {
+      for (const preset of cardPresets)
+        if (matches(preset.Title))
+          shelf.append(creationCard(preset.Title, "Personalizza testo e stile", "edit",
+            () => create(preset), {...preset,Subtitle:room}));
+    }
+    if (tab === "videos" && matches("Conto alla rovescia", "Countdown")) {
+      const countdown = creationCard("Conto alla rovescia", "Scegli una durata da 1 a 60 secondi",
+        "clock", () => create("countdown"));
+      countdown.dataset.stockVideo = "countdown";
+      shelf.append(countdown);
+    }
+    for (const a of data.items) {
+      if (filter && filter !== "missing" && a.Kind !== filter) continue;
+      if (tab && assetLocation(a).tab !== tab) continue;
+      if (!matches(baseName(a.File),a.Design?.Title,...(a.Used || []))) continue;
+      shelf.append(mediaCard(a, {shelf, kind, choose, create, refresh, observe:v => observer.observe(v)}));
+    }
+    const total = shelf.childElementCount;
+    const folders = shelf.querySelectorAll(".folder-card").length;
+    const files = total - folders;
+    shelf.classList.toggle("mixed", folders > 0 && files > 0);
+    count.textContent = [folders && (folders === 1 ? "1 cartella" : folders+" cartelle"),
+      files && (files === 1 ? "1 contenuto" : files+" contenuti")].filter(Boolean).join(" · ");
+    if (total) return;
+    const filtered = query || type?.value;
+    let title = "La libreria è vuota";
+    let hint = options.local ? "Aggiungi un file o collega la prima cartella della sala." :
+      "Carica un file o collega una cartella dal PC di proiezione.";
+    if (filtered) {
+      title = data.missing && !query ? "Nessun file da ricollegare" : "Nessun risultato";
+      hint = "Azzera i filtri per vedere tutti i contenuti.";
+    } else if (tab === "templates") {
+      title = "Nessuna scaletta salvata";
+      hint = "Quando prepari l’intervallo, scegli «Salva come modello» per ritrovare qui la tua scaletta.";
+    } else if (state.path) {
+      title = "Nessun file compatibile";
+      hint = "Scegli un’altra cartella o aggiorna dopo aver aggiunto i file.";
+    } else if (tab || kind) {
+      title = "Nessun contenuto disponibile";
+      hint = "Aggiungi un file o scegli dal repertorio.";
+    }
+    shelf.innerHTML = `<div class="panel empty-shelf"><span class="tile-icon">${icon(filtered ? "search" : "folder")}</span>
+      <div><h3>${title}</h3><p>${hint}</p></div>
+      ${filtered || state.path ? `<button type="button" class="button">${icon("reset")}${filtered ? "Azzera filtri" : "Aggiorna"}</button>` : ""}</div>`;
+    const reset = shelf.querySelector("button");
+    if (reset) reset.onclick = () => {
+      search.value = "";
+      if (type) {
+        type.value = "";
+        type.dispatchEvent(new Event("change",{bubbles:true}));
+      } else draw();
+      if (!filtered) refresh();
+      search.focus();
+    };
+  }
+  return {render,stop};
+}
+
+export async function chooseAsset(options = {}) {
+  let state = {};
+  while (true) {
+    const d = modal(options.title || "Scegli dalla libreria", '<div id="asset-picker"></div>');
+    let selected, source;
+    const page = library($("#asset-picker"), options, (choice, current) => {
+      source = choice;
+      state = current;
+      d.close();
+    }, (asset) => {
       selected = asset;
       d.close();
-    },
-    kind,
-    title,
-  ).catch((e) => {
-    if (shelf.isConnected) shelf.textContent = e.message;
-  });
-  await closed;
-  for (const v of shelf.querySelectorAll("video")) v.pause();
-  if (!source) return selected;
-  const result = await addSource({
-    ...options,
-    source: source === "new" ? undefined : source,
-  });
-  return result || chooseAsset(options);
+    });
+    page.render(state);
+    await new Promise(resolve => d.addEventListener("close", resolve, {once:true}));
+    page.stop();
+    if (!source) return selected;
+    const made = await addSource({...options, source});
+    if (made) return made;
+  }
 }
 export async function chooseProjectFile(kind, title) {
-  const a = await chooseAsset({
-    kind,
-    title,
-    room: document.querySelector("[data-room]")?.textContent,
-  });
-  return (
-    a && {
-      Path: a.File,
-      Name: baseName(a.File),
-      Kind: a.Kind,
-      Design: a.Design,
-    }
-  );
-}
-async function populate(choose, kind, title) {
-  const shelf = $("#shelf");
-  const data = await api("assets");
-  if (!shelf.isConnected || (choose && !$("#dialog").open)) return;
-  function draw() {
-    const type = kind || $("#type").value,
-      q = $("#asset-search").value.toLowerCase().trim();
-    for (const clip of shelf.querySelectorAll("video")) clip.pause();
-    shelf.replaceChildren();
-    const matches = (a) =>
-      [a.Name, a.File, a.Design?.Title, ...(a.Used || [])]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-        .includes(q);
-    if (!choose && (!type || type === "template"))
-      for (const t of data.templates || []) {
-        if (!matches(t)) continue;
-        const card = document.createElement("article");
-        card.className = "panel asset template-card";
-        const steps = [...(t.LeadIn || []), ...(t.Sequence || [])];
-        const description =
-          t.BreakMode === "none"
-            ? "Solo prefilm"
-            : t.AutoResume
-              ? "Ripresa automatica"
-              : "Ripresa manuale";
-        card.innerHTML = `<div class="model-banner">
-          <span>${icon("list")}Modello di scaletta</span>
-          <h3>${esc(t.Name)}</h3>
-          <small>${steps.length} ${steps.length === 1 ? "contenuto" : "contenuti"} · ${description}</small>
-        </div><ol class="model-steps" tabindex="0" aria-label="Contenuti del modello">
-        ${steps.map((x, i) => `<li>${icon(x.Kind === "video" ? "film" : "image")}${fileName(baseName(x.File))}<span>${stepLabel(t, x, i === steps.length - 1 && !!t.Sequence?.length, duration)}</span></li>`).join("")}
-        </ol><div class="actions"><button class="button subtle">${icon("trash")} Rimuovi modello</button></div>`;
-        const b = card.querySelector("button");
-        b.onclick = () =>
-          action(b, async () => {
-            if (
-              await confirmAction(
-                "Rimuovere il modello?",
-                t.Name + " · Le proiezioni esistenti non cambieranno.",
-                "Rimuovi",
-                "trash",
-              )
-            ) {
-              await api("assets", { Action: "remove", ID: t.ID });
-              await populate();
-            }
-          });
-        shelf.append(card);
-      }
-    for (const a of data.items) {
-      if (
-        !matches(a) ||
-        (type &&
-          !(
-            a.Kind === type ||
-            (type === "design" && a.Design) ||
-            (type === "missing" && !a.Available)
-          ))
-      )
-        continue;
-      const card = document.createElement("article");
-      card.className = "panel asset";
-      card.dataset.file = a.File;
-      const name = baseName(a.File);
-      card.classList.toggle("missing", !a.Available);
-      card.innerHTML = `<div class="sample"></div>
-        <div class="asset-label"><span>${icon(a.Design ? "edit" : a.Kind === "video" ? "film" : "image")}${esc(a.Design ? "Cartello modificabile" : a.Origin)}</span>
-        <small class="asset-meta"></small></div>
-        <h3>${fileName(a.Design?.Title || name)}</h3>
-        <small class="asset-uses">${esc(a.Used?.length ? "In uso · " + a.Used.join(", ") : "Nessuna proiezione")}</small>
-        <div class="actions"></div>`;
-      const meta = card.querySelector(".asset-meta"),
-        sample = card.querySelector(".sample");
-      meta.textContent = a.Active
-        ? "In proiezione"
-        : a.Available
-          ? "Disponibile"
-          : "File mancante";
-      if (a.Available) {
-        if (a.Kind === "video") {
-          const video = document.createElement("video");
-          video.preload = "none";
-          video.muted = true;
-          video.playsInline = true;
-          video.src =
-            "/api/studio/clip?path=" + encodeURIComponent(a.File) + "#t=0.1";
-          const toggle = document.createElement("button");
-          toggle.type = "button";
-          const sync = () => {
-            toggle.innerHTML = icon(video.paused ? "play" : "pause");
-            toggle.setAttribute(
-              "aria-label",
-              (video.paused ? "Anteprima silenziosa di " : "Metti in pausa ") +
-                name,
-            );
-            sample.classList.toggle("playing", !video.paused);
-          };
-          video.onplay = video.onpause = sync;
-          const unsupported = () => {
-            toggle.hidden = true;
-            meta.textContent = "Anteprima non disponibile nel browser";
-            if (!a.Seconds)
-              api("duration?path=" + encodeURIComponent(a.File))
-                .then((r) => (meta.textContent += " · " + duration(r.seconds)))
-                .catch(() => {});
-          };
-          toggle.onclick = async () => {
-            if (!video.paused) {
-              video.pause();
-              return;
-            }
-            for (const other of shelf.querySelectorAll("video"))
-              if (other !== video) other.pause();
-            try {
-              await video.play();
-            } catch {
-              unsupported();
-            }
-          };
-          video.onerror = unsupported;
-          sync();
-          video.onloadedmetadata = () => {
-            if (!a.Active && Number.isFinite(video.duration))
-              meta.textContent = duration(Math.ceil(video.duration));
-          };
-          if (a.Seconds && !a.Active) meta.textContent = duration(a.Seconds);
-          const observer = new IntersectionObserver((entries) => {
-            if (!video.isConnected) {
-              observer.disconnect();
-              return;
-            }
-            if (entries[0].isIntersecting) video.preload = "metadata";
-            else video.pause();
-          });
-          observer.observe(video);
-          sample.append(video, toggle);
-        } else {
-          const img = new Image();
-          img.loading = "lazy";
-          img.alt = a.Design?.Title || name;
-          img.src =
-            "/api/studio/image?size=cover&path=" + encodeURIComponent(a.File);
-          sample.append(img);
-        }
-      } else
-        sample.innerHTML =
-          '<span class="missing-label">' +
-          icon("unlink") +
-          "File da ricollegare</span>";
-      function add(label, glyph, fn) {
-        const b = document.createElement("button");
-        b.className = "button subtle";
-        b.innerHTML = icon(glyph) + esc(label);
-        card.querySelector(".actions").append(b);
-        b.onclick = () => action(b, fn);
-        return b;
-      }
-      if (choose) {
-        const select = add(
-          kind ? "Scegli" : "Usa nella scaletta",
-          "check",
-          () => choose(a),
-        );
-        select.disabled = !a.Available;
-        select.className = "button primary";
-      } else {
-        if (a.Design)
-          add("Crea variante", "edit", async () => {
-            const made = await addSource({
-              source: "design",
-              current: a,
-              room: document.querySelector("[data-room]")?.textContent,
-            });
-            if (made) await reveal(made);
-          });
-        const deps = a.Used?.length
-          ? "Usato da " + a.Used.join(", ") + ". "
-          : "";
-        if (!a.Available)
-          add("Ricollega", "folder", async () => {
-            const entry = await pickFile(a.Kind, "Ricollega " + name);
-            if (
-              entry &&
-              (await confirmAction(
-                "Sostituire il riferimento?",
-                deps + "Nuovo file · " + entry.Name,
-                "Ricollega",
-                "folder",
-              ))
-            ) {
-              await api("assets", {
-                Action: "link",
-                File: a.File,
-                Key: entry.Path,
-              });
-              await populate();
-            }
-          }).disabled = a.Active;
-        add("Rimuovi", "trash", async () => {
-          if (
-            await confirmAction(
-              "Rimuovere dalla libreria?",
-              deps +
-                "Il file originale e i riferimenti nelle proiezioni saranno conservati.",
-              "Rimuovi",
-              "trash",
-            )
-          ) {
-            await api("assets", { Action: "hide", File: a.File });
-            await populate();
-          }
-        }).disabled = a.Active;
-      }
-      shelf.append(card);
-    }
-    const count = shelf.childElementCount;
-    $("#asset-count").textContent =
-      count === 1 ? "1 contenuto" : count + " contenuti";
-    if (!count) {
-      shelf.innerHTML = `<div class="panel empty-shelf"><span class="tile-icon">${icon("search")}</span><div><h3>Nessun contenuto trovato</h3><p>Prova con un altro nome o cambia il filtro.</p></div><button class="button">${icon("reset")}Azzera filtri</button></div>`;
-      shelf.querySelector("button").onclick = () => {
-        $("#asset-search").value = "";
-        if (!kind) {
-          $("#type").value = "";
-          $("#type").dispatchEvent(new Event("change", { bubbles: true }));
-        } else draw();
-        $("#asset-search").focus();
-      };
-    }
-  }
-  $("#asset-search").oninput = draw;
-  if (!kind) $("#type").onchange = draw;
-  draw();
-}
-async function reveal(asset) {
-  $("#type").value = "";
-  $("#type").dispatchEvent(new Event("change", { bubbles: true }));
-  $("#asset-search").value = "";
-  await populate();
-  const card = [...$("#shelf").children].find(
-    (c) => c.dataset.file === asset.File,
-  );
-  if (card) {
-    card.classList.add("recent-asset");
-    card.scrollIntoView({ block: "nearest" });
-  }
-  notice(
-    "Disponibile in libreria · " +
-      (asset.Design?.Title || baseName(asset.File)),
-  );
+  const a = await chooseAsset({kind, title, room:$("[data-room]")?.textContent});
+  return a && {Path:a.File, Name:baseName(a.File), Kind:a.Kind, Design:a.Design};
 }
 if (document.body.dataset.view === "assets")
-  boot(async (data) => {
-    $("#collection").innerHTML = filters;
-    $(".page-head .actions").innerHTML = sourceButtons();
-    for (const b of document.querySelectorAll(".asset-toolbar button"))
-      b.onclick = () =>
-        action(b, async () => {
-          const asset = await addSource({
-            room: data.appearance.Room,
-            source: b.dataset.source,
-          });
-          if (asset) await reveal(asset);
-        });
-    await populate();
+  boot(async (data, access) => {
+    const page = library($("#collection"), {room:data.appearance.Room, local:access.local});
+    window.addEventListener("popstate", () => page.render(locationState()));
+    await page.render(locationState());
   });

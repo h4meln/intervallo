@@ -57,7 +57,9 @@ func classicDialog(owner uintptr, kind, title string) (string, error) {
 			Reserved2, FlagsEx               uint32
 		}
 		pattern := "Video\x00*.mp4;*.mkv;*.mov;*.avi;*.m4v;*.webm;*.ts;*.mpeg;*.mpg\x00\x00"
-		if kind == "image" {
+		if kind == "media" {
+			pattern = "Immagini e video\x00*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.mp4;*.mkv;*.mov;*.avi;*.m4v;*.webm;*.ts;*.mpeg;*.mpg\x00\x00"
+		} else if kind == "image" {
 			pattern = "Immagini\x00*.jpg;*.jpeg;*.png;*.bmp;*.webp\x00\x00"
 		}
 		filter := utf16.Encode([]rune(pattern))

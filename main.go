@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -42,20 +43,21 @@ type Project struct {
 	Cut, OpeningSeconds, LoopSeconds, ResumeSeconds int
 }
 type Config struct {
-	Designs     map[string]CardDesign `json:",omitempty"`
-	Included    []string              `json:",omitempty"`
-	RoomID      string
-	Output      SoundSettings
-	Templates   []Template        `json:",omitempty"`
-	Hidden      map[string]bool   `json:",omitempty"`
-	DeviceNames map[string]string `json:",omitempty"`
-	Devices     map[string]int64  `json:"Devices,omitempty"`
-	Linked      map[string]string
-	Library     []Project
-	Appearance  Appearance
-	Display     string
-	Roots       []string
-	Project     Project
+	Designs       map[string]CardDesign `json:",omitempty"`
+	Included      []string              `json:",omitempty"`
+	RoomID        string
+	Output        SoundSettings
+	Templates     []Template        `json:",omitempty"`
+	Hidden        map[string]bool   `json:",omitempty"`
+	DeviceNames   map[string]string `json:",omitempty"`
+	Devices       map[string]int64  `json:"Devices,omitempty"`
+	Linked        map[string]string
+	Library       []Project
+	Appearance    Appearance
+	Display       string
+	Roots         []string
+	DetachedRoots map[string]int `json:",omitempty"`
+	Project       Project
 }
 type State struct {
 	Manual, Once, Still bool
@@ -309,8 +311,22 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 		answer(w, map[string]string{"path": path})
 		return
 	}
+	if r.Method == "POST" && r.URL.Path == "/api/storage" {
+		app.storageAPI(w, r, local)
+		return
+	}
 	if r.Method == "GET" && r.URL.Path == "/api/files" {
-		entries, err := app.snapshotCatalog().browse(r.URL.Query().Get("path"))
+		key := r.URL.Query().Get("path")
+		entries, err := app.snapshotCatalog().browse(key)
+		if key == "import/" {
+			app.Lock()
+			designs := app.config.Designs
+			app.Unlock()
+			entries = slices.DeleteFunc(entries, func(e Entry) bool {
+				_, design := designs[e.Path]
+				return design
+			})
+		}
 		if err != nil {
 			reject(w, 400, err)
 		} else {
@@ -336,71 +352,24 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 	app.Lock()
 	defer app.Unlock()
 	w.Header().Set("Content-Type", "application/json")
-	decode := func(value any) error { return json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(value) }
-	var err error
 	switch r.Method + " " + r.URL.Path {
 	case "GET /api/status":
-		roots := make([]string, len(app.config.Roots))
-		for i, root := range app.config.Roots {
-			roots[i] = filepath.Base(root)
-			if local {
-				roots[i] = root
+		roots := []string{}
+		for _, root := range app.config.Roots {
+			if root == "" {
+				continue
 			}
+			if !local {
+				root = rootName(root)
+			}
+			roots = append(roots, root)
 		}
 		answer(w, app.status(roots))
-		return
-	case "POST /api/storage":
-		if !local {
-			_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 32768))
-			reject(w, 403, errors.New("Le cartelle si autorizzano dal PC host."))
-			return
-		}
-		if app.running() {
-			err = errors.New("Ferma la proiezione prima di cambiare cartella.")
-			break
-		}
-		var request struct{ Path string }
-		if err = decode(&request); err != nil {
-			break
-		}
-		err = app.addRoot(request.Path)
-
 	case "POST /api/shutdown":
 		app.shutdownRequest(w, local)
-		return
-
 	default:
 		reject(w, 404, errors.New("Comando sconosciuto."))
-		return
 	}
-	if err != nil {
-		reject(w, 400, err)
-		return
-	}
-	answer(w, map[string]bool{"ok": true})
-}
-
-func (app *App) addRoot(path string) error {
-	path = strings.Trim(strings.TrimSpace(path), "\"")
-	if !filepath.IsAbs(path) {
-		return errors.New("Inserisci un percorso assoluto, per esempio D:\\Cinema o \\\\server\\film.")
-	}
-	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return fmt.Errorf("Cartella non accessibile: %w", err)
-	}
-	info, err := os.Stat(resolved)
-	if err != nil || !info.IsDir() {
-		return errors.New("Il percorso deve indicare una cartella leggibile.")
-	}
-	for _, root := range app.config.Roots {
-		if strings.EqualFold(root, resolved) {
-			return nil
-		}
-	}
-	next := app.config
-	next.Roots = append(append([]string{}, next.Roots...), resolved)
-	return app.save(next)
 }
 
 func mediaKind(name string) string {

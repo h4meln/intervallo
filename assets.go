@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -39,12 +40,32 @@ type Asset struct {
 func uses(p Project, key string) bool {
 	return key != "" && (p.Cover == key || slices.ContainsFunc(p.sources(), func(f Source) bool { return f.Key == key }))
 }
-func (app *App) listAssets() map[string]any {
+
+type LibraryFolder struct {
+	Entry
+	Location  string `json:",omitempty"`
+	Used      []string
+	CanDetach bool
+}
+
+func (app *App) listAssets(view, folder string, local bool) (map[string]any, error) {
 	app.Lock()
 	cfg, catalog, live, active := app.config, app.catalog(), app.running(), app.show()
 	app.Unlock()
+	if view == "templates" {
+		return map[string]any{"templates": cfg.Templates}, nil
+	}
+	folders := []LibraryFolder{}
+	owners := map[string][]string{}
+	listed := map[string]bool{}
 	assets := map[string]*Asset{}
 	add := func(key, owner string, d *CardDesign, n int) {
+		if view == "files" && folder == "" && owner != "" {
+			id, _, ok := strings.Cut(key, "/")
+			if ok && !slices.Contains(owners[id+"/"], owner) {
+				owners[id+"/"] = append(owners[id+"/"], owner)
+			}
+		}
 		if key == "" || cfg.Hidden[key] {
 			return
 		}
@@ -80,9 +101,16 @@ func (app *App) listAssets() map[string]any {
 		add(k, "", nil, 0)
 	}
 	for k := range defaultFiles {
+		// In the stock gallery show the master countdown only if saved or used.
+		if view == "stock" && k == countdownName(60) {
+			continue
+		}
 		add(k, "", nil, 0)
 	}
-	imports, _ := catalog.browse("import/")
+	var imports []Entry
+	if view == "" || view == "files" && (folder == "import/" || folder == "") {
+		imports, _ = catalog.browse("import/")
+	}
 	for _, e := range imports {
 		add(e.Path, "", nil, 0)
 	}
@@ -109,14 +137,105 @@ func (app *App) listAssets() map[string]any {
 			add(s.File, "Modello · "+t.Name, s.Design, s.NaturalSeconds)
 		}
 	}
+	// Enumerate only the open directory. In particular, rendering the top
+	// level must not wait for an offline NAS or stat every file on it.
+	prefix := ""
+	var rootTitle string
+	if view == "files" {
+		if folder == "" {
+			for i, root := range cfg.Roots {
+				if root == "" {
+					continue
+				}
+				entry := folderEntry(i, root)
+				f := LibraryFolder{Entry: entry, Used: owners[entry.Path], CanDetach: local}
+				if local {
+					f.Location = root
+				}
+				folders = append(folders, f)
+			}
+		} else if folder == "import/" {
+			rootTitle = "Importati"
+		} else {
+			id, sub, ok := strings.Cut(folder, "/")
+			i, err := strconv.Atoi(id)
+			if !ok || err != nil || i < 0 || i >= len(cfg.Roots) || cfg.Roots[i] == "" || strconv.Itoa(i) != id ||
+				strings.Contains(sub, "\\") || sub != "" && filepath.ToSlash(filepath.Clean(sub)) != sub {
+				return nil, errors.New("Cartella non disponibile. Torna alla libreria.")
+			}
+			rootTitle = rootName(cfg.Roots[i])
+			entries, err := catalog.browse(folder)
+			if err != nil {
+				return nil, err
+			}
+			prefix = strings.TrimSuffix(folder, "/") + "/"
+			for _, entry := range entries {
+				if entry.Kind == "folder" {
+					folders = append(folders, LibraryFolder{Entry: entry})
+				} else {
+					add(entry.Path, "", nil, 0)
+					listed[entry.Path] = true
+				}
+			}
+		}
+	}
 	list := []*Asset{}
+	hasImports := false
 	for _, a := range assets {
-		path, e := catalog.resolve(a.File)
-		a.Available = e == nil && stamp(path).Size > 0
+		stock := strings.HasPrefix(a.File, "studio/") || a.Design != nil
+		switch view {
+		case "stock":
+			if !stock {
+				continue
+			}
+		case "files":
+			if stock {
+				continue
+			}
+			if strings.HasPrefix(a.File, "import/") {
+				hasImports = true
+			}
+			switch folder {
+			case "":
+				if !strings.HasPrefix(a.File, "linked/") {
+					continue
+				}
+			case "import/":
+				if !strings.HasPrefix(a.File, "import/") {
+					continue
+				}
+			default:
+				rel, ok := strings.CutPrefix(a.File, prefix)
+				if !ok || strings.Contains(rel, "/") {
+					continue
+				}
+			}
+		case "missing":
+			if stock {
+				continue
+			}
+		}
+		if listed[a.File] {
+			a.Available = true
+		} else {
+			path, e := catalog.resolve(a.File)
+			a.Available = e == nil && stamp(path).Size > 0
+		}
+		if view == "missing" && a.Available {
+			continue
+		}
 		list = append(list, a)
 	}
 	slices.SortFunc(list, func(a, b *Asset) int { return strings.Compare(filepath.Base(a.File), filepath.Base(b.File)) })
-	return map[string]any{"items": list, "templates": cfg.Templates}
+	if folder == "" && hasImports {
+		folders = append(folders, LibraryFolder{Entry: Entry{"Importati", "import/", "folder"}})
+	}
+	slices.SortFunc(folders, func(a, b LibraryFolder) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	out := map[string]any{"items": list, "folders": folders, "root": rootTitle}
+	if view == "" || view == "stock" {
+		out["templates"] = cfg.Templates
+	}
+	return out, nil
 }
 func relink(p *Project, old, key string) {
 	for _, v := range []*string{&p.Film, &p.Cover, &p.Opening, &p.Loop, &p.Closing} {
@@ -135,7 +254,13 @@ func relink(p *Project, old, key string) {
 func (app *App) assetsAPI(w http.ResponseWriter, r *http.Request, local bool) {
 	path := r.URL.Path
 	if r.Method == "GET" && path == "/api/assets" {
-		answer(w, app.listAssets())
+		q := r.URL.Query()
+		data, err := app.listAssets(q.Get("view"), q.Get("path"), local)
+		if err != nil {
+			reject(w, 400, err)
+			return
+		}
+		answer(w, data)
 		return
 	}
 	if r.Method == "GET" && path == "/api/sound" {
@@ -268,6 +393,11 @@ func (app *App) assetsAPI(w http.ResponseWriter, r *http.Request, local bool) {
 		relink(&cfg.Project, in.File, in.Key)
 		for i := range cfg.Library {
 			relink(&cfg.Library[i], in.File, in.Key)
+		}
+		for i, k := range cfg.Included {
+			if k == in.File {
+				cfg.Included[i] = in.Key
+			}
 		}
 		for _, t := range cfg.Templates {
 			relink(&Project{Sequence: t.Sequence, LeadIn: t.LeadIn}, in.File, in.Key)

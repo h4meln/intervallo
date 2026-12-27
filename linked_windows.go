@@ -14,7 +14,10 @@ import (
 // Only the native dialog supplies a path. Clients receive a stable reference to the selected file.
 func (app *App) registerLink(path, kind string) (Entry, error) {
 	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil || !filepath.IsAbs(resolved) || mediaKind(resolved) != kind {
+	if kind == "media" {
+		kind = mediaKind(resolved)
+	}
+	if err != nil || !filepath.IsAbs(resolved) || kind == "" || mediaKind(resolved) != kind {
 		return Entry{}, errors.New("Il file selezionato non è disponibile.")
 	}
 	info, err := os.Stat(resolved)
@@ -46,7 +49,7 @@ func (app *App) linkFile(w http.ResponseWriter, r *http.Request, local bool) {
 		return
 	}
 	kind := r.URL.Query().Get("kind")
-	if kind != "image" && kind != "video" {
+	if kind != "image" && kind != "video" && kind != "media" {
 		reject(w, 400, errors.New("Tipo di file non valido."))
 		return
 	}

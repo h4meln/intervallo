@@ -158,7 +158,6 @@ boot(async (data, access) => {
       "<p>Questo dispositivo è associato. Codice per riconoscerlo sul PC di sala: <strong>" +
       esc(access.deviceCode || "—") +
       "</strong>.</p>";
-    $("#storage-tools").hidden = true;
   }
   if (access.local) {
     const { devices, output } = await api("sound");
@@ -253,34 +252,5 @@ boot(async (data, access) => {
       await api("studio/display", { ID: $("#screens").value });
       notice("Uscita di proiezione salvata.");
     });
-  function roots(list) {
-    $("#roots").innerHTML = list.length
-      ? list
-          .map(
-            (r) =>
-              '<li><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#folder"></use></svg>' +
-              esc(r) +
-              "</li>",
-          )
-          .join("")
-      : "<li>Nessuna cartella autorizzata. Puoi già importare file durante la preparazione.</li>";
-  }
-  roots(data.roots);
-  async function authorize(path) {
-    if (!path) return;
-    await api("storage", { Path: path });
-    roots((await api("status")).roots);
-    notice("Cartella autorizzata.");
-    $("#root-path").value = "";
-  }
-  $("#pick-root").onclick = (e) =>
-    action(e.currentTarget, async () => {
-      const { path } = await api("pick-folder", {});
-      await authorize(path);
-    });
-  $("#root-form").onsubmit = (e) => {
-    e.preventDefault();
-    action(e.submitter, () => authorize($("#root-path").value));
-  };
   await engine();
 });

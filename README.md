@@ -2,7 +2,7 @@
 
 Regia di proiezione per Windows x64. Il computer di sala riproduce il film con LibVLC e ospita le pagine usate dagli operatori sulla rete locale.
 
-**Versione 0.12.0** · Installa la stessa versione su tutti i PC di sala prima di usare le regole per singolo elemento. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
+**Versione 0.13.0** · Installa la stessa versione su tutti i PC di sala prima di usare le regole per singolo elemento. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
 
 ## Prima prova
 
@@ -17,11 +17,23 @@ Sul PC di proiezione si apre una finestra di Intervallo con un proprio profilo W
 
 In **Le proiezioni**, un archivio vuoto apre il primo passaggio. Con **Salva bozza** crei una scheda condivisa anche prima di scegliere il film. Qualunque operatore associato può riprendere la preparazione dal passaggio salvato. Il controllo finale rende la proiezione disponibile al telecomando.
 
-Apri **Libreria → Aggiungi contenuto** per collegare un’immagine o un video del PC, scegliere un file dalle cartelle della sala o caricarne uno da un altro dispositivo. Quando prepari una proiezione, la scelta di film, copertina e contenuti apre direttamente la libreria. La ricerca del film mostra i video e quella della copertina mostra le immagini. Puoi anche aggiungere file senza uscire dalla preparazione.
+## Libreria e repertorio
 
-In **Libreria → Repertorio** trovi i cartelli pronti, tre modelli modificabili, una clip della sala e un conto alla rovescia da 1 a 60 secondi. Il conto alla rovescia è già incluso e il PC di sala prepara il taglio scelto anche offline. Come gli altri video segue la durata e la modalità di ripresa impostate nella scaletta.
+**Libreria → Aggiungi contenuti** apre direttamente il selettore per immagini e video.
 
-Sul PC di proiezione **Collega da questo PC** apre la finestra di Windows e conserva un riferimento al file originale. Dal secondo PC puoi caricare un file locale o sceglierlo dalle cartelle autorizzate del server. Per un film di grandi dimensioni già presente sull’host o su un NAS, il collegamento alla cartella evita la copia. In **Trova la scena nel film**, passa sulla barra per vedere il fotogramma, fai clic per selezionarlo oppure premi **Metà esatta**. Con **Zoom 10 s** puoi affinare il punto a passi di un decimo di secondo. Fai clic sul tempo per inserire una posizione precisa o su **Prova gli ultimi 3 s** per ascoltare e vedere il passaggio. Conferma con **Usa questo punto**. I fotogrammi sono disponibili per i formati leggibili dal browser. Puoi sempre inserire il tempo con i campi ore, minuti e secondi.
+- **Collega da questo PC** apre il selettore Windows e conserva un riferimento al singolo file, senza copiarlo.
+- **Collega cartella** mostra una scheda con il nome della cartella. Per un NAS puoi anche scegliere **Usa un percorso di rete** e inserire un percorso come `\\server\cinema`. I dispositivi associati potranno consultare i contenuti compatibili, comprese le sottocartelle. I file vengono letti quando apri la cartella.
+- **Carica dal dispositivo** copia un singolo file dal secondo PC o dal telefono in **Importati**. Per un file già disponibile sulla rete, apri la cartella della sala.
+
+Sul PC di proiezione, a sala ferma, usa il cestino sulla scheda e conferma **Scollega cartella**. Gli originali restano sul disco. Le proiezioni che usavano quel collegamento potranno riutilizzarlo quando ricollegherai lo stesso percorso. Per sostituire un singolo riferimento usa il filtro **Da ricollegare** nella pagina iniziale della Libreria. Un file collegato separatamente conserva il proprio accesso.
+
+**Repertorio** apre una vista separata con i cartelli pronti, quelli personalizzabili, i video e i modelli di scaletta. Puoi creare varianti e conti alla rovescia da 1 a 60 secondi anche offline. **I miei file** ti riporta alle cartelle.
+
+Durante la preparazione, la scelta di film, copertina e contenuti apre la stessa libreria. La ricerca del film mostra i video e quella della copertina mostra le immagini. Puoi aggiungere file senza uscire dalla preparazione.
+
+## Film e scaletta
+
+In **Trova la scena nel film**, passa sulla barra per vedere il fotogramma, fai clic per selezionarlo oppure premi **Metà esatta**. Con **Zoom 10 s** puoi affinare il punto a passi di un decimo di secondo. Fai clic sul tempo per inserire una posizione precisa o su **Prova gli ultimi 3 s** per ascoltare e vedere il passaggio. Conferma con **Usa questo punto**. I fotogrammi sono disponibili per i formati leggibili dal browser. Puoi sempre inserire il tempo con i campi ore, minuti e secondi.
 
 In **Prima del film** e nella **Scaletta della pausa** usa **Aggiungi contenuto** per inserire un elemento, il + sull’anteprima per sostituirlo e la maniglia per spostarlo. Le impostazioni seguono l’elemento anche quando lo sposti nell’altra sezione o lo salvi in un modello.
 

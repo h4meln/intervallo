@@ -144,14 +144,15 @@ export async function checkDesign({
     'fetch("/api/studio/demo",{method:"POST",headers:{"X-Intervallo":"1","Content-Type":"application/json"},body:"{}"}).then(r=>r.json())',
   );
   await go("/libreria");
-  await wait("!!document.querySelector('#shelf .asset')");
-  await pause(600);
+  await wait("!!document.querySelector('#shelf .empty-shelf')");
   await screen("design-assets");
   await click("#new-asset");
-  await click("#dialog [data-source=stock]");
-  await click("#dialog [data-shelf=models]");
+  await wait("!!document.querySelector('#dialog .media-picker')");
   await screen("library-source");
-  await click("#stock-models .stock-card");
+  await click("#dismiss");
+  await click("[data-source=stock]");
+  await click("[data-shelf=models]");
+  await click("#shelf .stock-card");
   await wait("!!document.querySelector('#design-form')");
   await run(
     "document.querySelector('#card-title').value='Benvenuti in sala';document.querySelector('#card-title').dispatchEvent(new Event('input',{bubbles:true}))",
@@ -160,7 +161,7 @@ export async function checkDesign({
   await wait(
     "!!document.querySelector('.recent-asset') && !document.querySelector('#dialog').open",
   );
-  await go("/libreria");
+  await go("/libreria#repertorio=models");
   await wait(
     "[...document.querySelectorAll('#shelf .asset')].some(c=>c.textContent.includes('Benvenuti in sala')&&c.textContent.includes('Crea variante'))",
   );
@@ -171,6 +172,7 @@ export async function checkDesign({
   await go("/prepara/intervallo");
   await wait("!document.querySelector('#wizard-form').inert");
   await click("#add-item");
+  await click("[data-source=stock]");
   await wait("!!document.querySelector('#shelf .asset')");
   await screen("library-picker");
   await click("#dismiss");

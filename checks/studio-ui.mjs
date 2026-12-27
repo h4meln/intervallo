@@ -86,7 +86,7 @@ const app = spawn(appPath, [], {
   env: {
     ...process.env,
     APPDATA: testDir,
-    INTERVALLO_NO_BROWSER: process.env.STUDIO_TEST_DESIGN ? "1" : "",
+    INTERVALLO_NO_BROWSER: process.env.STUDIO_TEST_DESIGN || process.env.STUDIO_TEST_COLLECTION ? "1" : "",
     INTERVALLO_NO_AUTOLAUNCH: "",
   },
   windowsHide: false,
@@ -259,7 +259,23 @@ try {
     assert.equal(chosen.status, 0, chosen.stderr + chosen.stdout.slice(-2000));
     await wait("!document.querySelector('#dialog').open");
   }
-  if (process.env.STUDIO_TEST_DESIGN) {
+  if (process.env.STUDIO_TEST_COLLECTION) {
+    const {checkCollection} = await import("./collection.mjs");
+    const viewport = (width, height) =>
+      cmd("browsingContext.setViewport", {context, viewport: {width, height}});
+    const upload = async file => {
+      const input = await run(selector("#upload-file"));
+      await cmd("input.setFiles", {
+        context, element: { sharedId: input.sharedId }, files: [file],
+      });
+    };
+    await checkCollection({
+      go, run, wait, click, fill, pause, screen, viewport, samples, testDir,
+      choose, remote, pin, upload,
+    });
+    assert.deepEqual(errors, []);
+    console.log("Libreria per cartelle e repertorio verificati.");
+  } else if (process.env.STUDIO_TEST_DESIGN) {
     const { checkDesign } = await import("./design.mjs");
     const viewport = (width, height) =>
       cmd("browsingContext.setViewport", {context, viewport: {width, height}});
@@ -340,16 +356,6 @@ try {
   await wait(
     "document.querySelector('#engine')?.textContent.includes('Pronto')",
   );
-  if (!fromStorage) {
-    await click("#pick-root");
-    const canceled = spawnSync(
-      "python",
-      ["checks/select_test_file.py", String(app.pid), "--cancel-folder"],
-      { encoding: "utf8", timeout: 65000 },
-    );
-    assert.equal(canceled.status, 0, canceled.stderr);
-    await wait("!document.querySelector('#pick-root').disabled");
-  }
   if (remote) {
     await wait("document.querySelector('#pair-qr')?.naturalWidth===256");
     const qr = path.join(testDir, "pair.png");
@@ -376,18 +382,30 @@ try {
     assert.ok(decoded.stderr.includes(remote + "/diretta"), decoded.stderr);
     console.log("QR decodificato da un lettore indipendente.");
   }
-  await run(
-    "document.querySelector('#root-form').closest('details').open=true",
-  );
+  assert.equal((await run("!!document.querySelector('#root-form')")).value,false);
+  await go("/libreria");
+  await click("#new-asset");
+  await wait("!!document.querySelector('#root-form')");
+  if (!fromStorage) {
+    await click("#add-source");
+    const canceled = spawnSync(
+      "python",
+      ["checks/select_test_file.py", String(app.pid), "--cancel-folder"],
+      { encoding: "utf8", timeout: 65000 },
+    );
+    assert.equal(canceled.status, 0, canceled.stderr);
+    await wait("!document.querySelector('#add-source').disabled");
+  }
+  await click(".network-choice summary");
   await fill("#root-path", samples);
   await click("#root-form button");
-  await wait("document.querySelector('#roots').textContent.includes('media')");
+  await wait("document.querySelector('#shelf').textContent.includes('media')");
   if (fromStorage && webmPreview) {
+    await click("#new-asset");
+    await click(".network-choice summary");
     await fill("#root-path", testDir);
     await click("#root-form button");
-    await wait(
-      "document.querySelector('#roots').textContent.includes('intervallo-test')",
-    );
+    await wait("document.querySelector('#shelf').textContent.includes('intervallo-test')");
   }
   await go("/");
   await wait("document.querySelectorAll('.widget').length===3");
@@ -671,7 +689,6 @@ try {
   await fill(".sequence-item:first-child .unit-stepper:last-child input", "2");
   await click("#add-item");
   await click("#new-asset");
-  await click("[data-source=video]");
   await click("#server-choice");
   await wait("document.querySelector('#files').textContent.includes('media')");
   await run(
@@ -707,7 +724,7 @@ try {
   );
   await click("#add-item");
   await click("[data-source=stock]");
-  await click(".stock-card");
+  await click("#shelf .ready-media .primary");
   await wait("document.querySelectorAll('.sequence-item').length===4");
   await click(".sequence-item:last-child .remove");
   await wait("document.querySelectorAll('.sequence-item').length===3");
@@ -730,7 +747,7 @@ try {
   await fill(".sequence-item:nth-child(2) .unit-stepper:last-child input", "4");
   await click("#add-lead");
   await click("[data-source=stock]");
-  await click(".stock-card");
+  await click("#shelf .ready-media .primary");
   await wait(
     "document.querySelectorAll('#lead-sequence .sequence-item').length===1",
   );
@@ -767,6 +784,8 @@ try {
   );
   await click("#add-item");
   await wait("!!document.querySelector('#shelf .asset')");
+  await click("[data-source=stock]");
+  await wait("!!document.querySelector('#shelf .ready-media')");
   await fill("#asset-search", "Ripresa.jpg");
   await click("#shelf .asset button");
   await wait(

@@ -45,15 +45,14 @@ export function sendFile(file, onProgress = () => {}, signal) {
   });
 }
 
-export function pickFile(kind, title) {
+export function pickFile(kind, title, acceptFolder = false) {
   const html = pickerView(stationAccess.local, kind);
   const dialog = modal(title, html),
     input = $("#upload-file"),
     status = $("#file-status");
-  input.accept =
-    kind === "image"
-      ? ".png,.jpg,.jpeg,.bmp,.webp"
-      : ".mp4,.mkv,.mov,.avi,.m4v,.webm,.ts,.mpeg,.mpg";
+  const images = ".png,.jpg,.jpeg,.bmp,.webp";
+  const videos = ".mp4,.mkv,.mov,.avi,.m4v,.webm,.ts,.mpeg,.mpg";
+  input.accept = kind === "image" ? images : kind === "video" ? videos : images + "," + videos;
   let result = null,
     upload = null,
     trail = [],
@@ -67,7 +66,7 @@ export function pickFile(kind, title) {
     const query = $("#filter").value.toLocaleLowerCase();
     const items = entries.filter(
       (item) =>
-        (item.Kind === kind || item.Kind === "folder") &&
+        (kind === "media" || item.Kind === kind || item.Kind === "folder") &&
         item.Name.toLocaleLowerCase().includes(query),
     );
     $("#files").replaceChildren(
@@ -82,12 +81,12 @@ export function pickFile(kind, title) {
             : !trail.length
               ? "Cartella autorizzata"
               : "Cartella"
-          : (kind === "image" ? "Immagine" : "Video") +
+          : (item.Kind === "image" ? "Immagine" : "Video") +
             " · " +
             (item.Name.split(".").pop() || "").toUpperCase();
         btn.innerHTML =
           '<span class="media-glyph">' +
-          icon(folder ? "folder" : kind === "image" ? "image" : "film") +
+          icon(folder ? "folder" : item.Kind === "image" ? "image" : "film") +
           "</span><span><strong>" +
           fileName(item.Name) +
           "</strong><small>" +
@@ -118,7 +117,7 @@ export function pickFile(kind, title) {
       const files = await api(
         "files?path=" + encodeURIComponent(next.at(-1)?.Path || ""),
       );
-      if (!dialog.open || revision !== generation) return;
+      if (!isOpen() || revision !== generation) return;
       trail = next;
       entries = files;
       $("#directory").textContent =
@@ -128,17 +127,16 @@ export function pickFile(kind, title) {
       $("#filter").value = "";
       render();
     } catch (e) {
-      if (revision === generation) {
+      if (isOpen() && revision === generation) {
         $("#files").textContent = "";
         status.textContent = e.message;
       }
     }
   }
-  $("#add-source").hidden = !stationAccess?.local;
   const picker = dialog.querySelector(".media-picker");
   const isOpen = () => dialog.open && picker.isConnected;
   let nativeRequest;
-  async function windowsChoice(folder) {
+  async function windowsChoice(folder, location) {
     if (nativeRequest) return;
     nativeRequest = new AbortController();
     const options = { signal: nativeRequest.signal };
@@ -146,27 +144,33 @@ export function pickFile(kind, title) {
       "#local-choice",
       "#server-choice",
       "#add-source",
+      "#root-form button",
+      "#root-path",
       "#back-folder",
       "#filter",
-    ].map($);
+    ].map($).filter(Boolean);
     controls.forEach((b) => (b.disabled = true));
     ++generation;
     $("#browse").hidden = true;
-    status.textContent = folder
+    status.textContent = location ? "Collegamento alla cartella…" : folder
       ? "Scegli una cartella nella finestra di Windows."
       : "Scegli il file nella finestra di Windows.";
     let message = "",
       next = trail;
     try {
       if (folder) {
-        const { path } = await api("pick-folder", {}, options);
+        const path = location || (await api("pick-folder", {}, options)).path;
         if (path && isOpen()) {
-          await api("storage", { Path: path }, options);
-          const data = await api("status", undefined, options);
-          const index = data.roots.findIndex(
-            (root) => root.toLowerCase() === path.toLowerCase(),
-          );
-          next = index < 0 ? [] : [{ Path: index + "/", Name: path }];
+          status.textContent = "Collegamento alla cartella…";
+          const entry = (await api("storage", { Path: path }, options)).folder;
+          if (!isOpen()) return;
+          if (acceptFolder) choose(entry);
+          else {
+            next = [entry];
+            $("#root-form").closest("details").open = false;
+            $("#root-path").value = "";
+            message = "Cartella collegata. Ora scegli il file.";
+          }
         }
       } else {
         const file = await api("link-file?kind=" + kind, {}, options);
@@ -183,7 +187,13 @@ export function pickFile(kind, title) {
       }
     }
   }
-  $("#add-source").onclick = () => windowsChoice(true);
+  if (stationAccess.local) {
+    $("#add-source").onclick = () => windowsChoice(true);
+    $("#root-form").onsubmit = (e) => {
+      e.preventDefault();
+      windowsChoice(true, $("#root-path").value);
+    };
+  }
   browse([]);
   $("#local-choice").onclick = () =>
     stationAccess.local ? windowsChoice(false) : input.click();
