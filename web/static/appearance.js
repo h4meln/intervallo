@@ -1,4 +1,4 @@
-import { $, boot, api, action, appearance } from "./core.js";
+import { $, boot, api, action, appearance, afterNavigation } from "./core.js";
 boot((data) => {
   const a = structuredClone(data.appearance);
   const choices = $("#icona-sala");
@@ -28,6 +28,7 @@ boot((data) => {
     e.preventDefault();
     action(e.submitter, async () => {
       await api("studio/appearance", a);
+      afterNavigation("Personalizzazione salvata.");
       location.assign("/");
     });
   };

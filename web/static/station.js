@@ -6,6 +6,7 @@ import {
   api,
   action,
   notice,
+  toast,
   confirmAction,
 } from "./core.js";
 import { stepper } from "./controls.js";
@@ -27,13 +28,16 @@ boot(async (data, access) => {
       const result = await api("studio/engine" + (probe ? "?probe=1" : ""));
       if (result.ready) {
         const time = new Date().toLocaleTimeString("it-IT");
+        if (probe) notice("Motore pronto. Video di prova letto correttamente.");
         show("ready", probe ? "Video di prova letto alle " + time : "Pronto", result.detail);
       } else {
         show("error", "Motore non disponibile", result.detail);
+        toast(result.detail, {type:"error", label:"Vedi motore", run:() => $("#engine-card").scrollIntoView({block:"center"})});
         $("#get-vlc").hidden = false;
       }
     } catch (error) {
       show("error", "Verifica non riuscita", error.message);
+      notice(error.message, true);
     } finally {
       status.removeAttribute("aria-busy");
       verify.disabled = false;
@@ -110,7 +114,7 @@ boot(async (data, access) => {
             await navigator.clipboard.writeText(field.value);
             notice("Indirizzo copiato.");
           } catch {
-            notice("Indirizzo da copiare: " + field.value);
+            toast("Indirizzo da copiare · " + field.value, {glyph:"copy"});
           }
         };
       }

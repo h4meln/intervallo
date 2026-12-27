@@ -247,7 +247,8 @@ function library(host, options, start, choose) {
       draw();
     } catch (e) {
       if (pending.signal.aborted) return;
-      count.textContent = e.message;
+      count.textContent = "Caricamento non riuscito.";
+      notice(e.message, true);
       shelf.innerHTML = `<button class="button" type="button">${icon("reset")}Riprova</button>`;
       shelf.firstElementChild.onclick = refresh;
     }

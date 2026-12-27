@@ -5,6 +5,9 @@ import {
   esc,
   icon,
   notice,
+  toast,
+  dismissToast,
+  afterNavigation,
   action,
   confirmAction,
   modal,
@@ -101,7 +104,6 @@ async function choosePortrait(v, result) {
   <h3>${esc(look.Room)}</h3>
   <p>${local ? "La scelta vale anche per la regia e l’icona di Windows." : "La scelta sarà visibile a chi usa questo coordinatore. La regia di origine manterrà la propria immagine."}</p>
   <fieldset class="room-icons" aria-label="Scegli una figura">${$("#icon-picker").innerHTML}</fieldset>
-  <p role="alert" class="notice error"></p>
   <div class="actions">
   ${result.customIcons?.[id] ? `<button type="button" class="button subtle" id="reset-portrait">${icon("reset")}Usa originale</button>` : ""}
   <button type="button" class="button" id="cancel-portrait">Annulla</button>
@@ -120,9 +122,10 @@ async function choosePortrait(v, result) {
       const updated = await api("rooms", { Action: "icon", ID: id, Icon: key });
       if (local) appearance(updated);
       if (form.isConnected) d.close();
+      notice("Immagine della sala aggiornata.");
       await refreshRooms();
     } catch (e) {
-      form.querySelector("[role=alert]").textContent = e.message;
+      notice(e.message, true);
     } finally {
       form.inert = false;
     }
@@ -183,6 +186,7 @@ boot(async (data, access) => {
   }
   const announce = createSignals(sounds);
   const cards = new Map();
+  let connectionIssue = "";
   let busy = false,
     again = false;
   async function poll() {
@@ -195,6 +199,11 @@ boot(async (data, access) => {
       const result = await api("rooms", undefined, {
         signal: AbortSignal.timeout(3200),
       });
+      if ((result.problem || "") !== connectionIssue) {
+        connectionIssue = result.problem || "";
+        if (connectionIssue) toast(connectionIssue, {type:"warning", key:"connection", timeout:0});
+        else dismissToast("connection");
+      }
       const rooms = result.rooms.sort(
         (a, b) =>
           roomInfo(a)[0] - roomInfo(b)[0] ||
@@ -233,8 +242,7 @@ boot(async (data, access) => {
       );
       updateText(
         status,
-        result.problem ||
-          (online === 1 ? "1 sala connessa" : online + " sale connesse") +
+        (online === 1 ? "1 sala connessa" : online + " sale connesse") +
             (rooms.length > online
               ? " · " + (rooms.length - online) + " offline"
               : ""),
@@ -272,7 +280,9 @@ boot(async (data, access) => {
     } catch (e) {
       const status = $("#rooms-status");
       status.classList.add("warning");
-      updateText(status, e.message);
+      updateText(status, "Collegamento alle sale interrotto");
+      if (!connectionIssue) toast(e.message, {type:"error", key:"connection", glyph:"unlink", timeout:0});
+      connectionIssue = e.message;
       announce(
         [...cards.keys()].map((RoomID) => ({
           Online: false,
@@ -350,7 +360,7 @@ boot(async (data, access) => {
       notice("Codice copiato.");
     } catch {
       $("#invite-code").select();
-      notice("Codice selezionato. Copialo con Ctrl+C.");
+      toast("Codice selezionato. Copialo con Ctrl+C.", {glyph:"copy"});
     }
   };
   $("#join").onclick = (e) =>
@@ -370,6 +380,7 @@ boot(async (data, access) => {
         Address: $("#address").value.trim(),
         Code: $("#code").value,
       });
+      afterNavigation("Sala associata.");
       location.reload();
     });
   $("#unlink").onclick = (e) =>
@@ -386,6 +397,7 @@ boot(async (data, access) => {
       )
         return;
       await api("rooms", { Action: "unlink" });
+      afterNavigation("Sala scollegata.");
       location.reload();
     });
   await poll();

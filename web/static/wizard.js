@@ -19,6 +19,9 @@ import {
   freshDraft,
   defaultProject,
   notice,
+  toast,
+  fieldError,
+  afterNavigation,
   runList,
 } from "./core.js";
 import { picture } from "./branding.js";
@@ -80,7 +83,9 @@ async function filmPage() {
         ? "In uso anche alla ripresa"
         : "Nessuna traccia audio rilevata";
     } catch (e) {
-      $("#tracks-note").textContent = e.message;
+      if (scanned !== file) return;
+      $("#tracks-note").textContent = "Tracce non disponibili";
+      notice(e.message, true);
     }
   }
   for (const b of document.querySelectorAll("[data-mode]"))
@@ -147,7 +152,9 @@ async function filmPage() {
         "Avvia la pausa dal telecomando. Il film ripartirà dal punto effettivo.",
       none: "Film senza interruzioni. Puoi comunque aggiungere contenuti prima del film.",
     }[mode];
-    $(".film-cut fieldset").hidden = !timedBreak(project);
+    name.required = !!project.Film;
+    const cutFields = $(".film-cut fieldset");
+    cutFields.disabled = cutFields.hidden = !timedBreak(project);
     $("#find-scene").hidden = $("#resume-block").hidden =
       !project.Film || !timedBreak(project);
     $("#resume-scene").hidden = $("#same-cut").checked =
@@ -209,6 +216,7 @@ async function filmPage() {
     });
   $("#pick-film").onclick = (e) =>
     action(e.currentTarget, async () => {
+      notice("");
       const entry = await chooseProjectFile("video", "Scegli il film");
       if (!entry) return;
       const previous = project.Film;
@@ -248,25 +256,40 @@ async function filmPage() {
         persist();
         paint();
       } catch (e) {
-        $("#duration-info").textContent = e.message;
+        $("#duration-info").textContent = "Durata non disponibile";
+        notice(e.message, true);
       } finally {
         probing = false;
         $("#next").disabled = false;
       }
     });
-  nextForm(async () => {
-    if (probing) return;
-    if (!project.Film) throw new Error("Scegli il film da proiettare.");
-    if (
-      !project.Name.trim() ||
-      (timedBreak(project) &&
+  function validFilm() {
+    if (probing) return false;
+    if (!project.Film) {
+      toast("Scegli il film da proiettare.", {
+        type:"error", label:"Apri libreria", run:() => $("#pick-film").click(),
+      });
+      return false;
+    }
+    if (!project.Name.trim()) {
+      fieldError(name, "Inserisci il titolo della proiezione.");
+      return false;
+    }
+    if (timedBreak(project) &&
         ((project.Cut <= 0 && !project.CutMillis) ||
           project.Cut > 86400 ||
-          (draft.length && project.Cut >= draft.length)))
-    )
-      throw new Error(
-        "Scegli uno stacco dopo l’inizio e prima della fine del film.",
-      );
+          (draft.length && project.Cut >= draft.length))) {
+      fieldError($("#cut input"), "Scegli uno stacco dopo l’inizio e prima della fine del film.");
+      return false;
+    }
+    return true;
+  }
+  for (const link of document.querySelectorAll(".stepper a:not([aria-current])"))
+    link.onclick = event => {
+      if (!$("#wizard-form").reportValidity() || !validFilm()) event.preventDefault();
+    };
+  nextForm(async () => {
+    if (!validFilm()) return;
     if (!(await approveSkip())) return;
     persist();
     location.assign("/prepara/intervallo");
@@ -301,7 +324,7 @@ async function reviewPage(data) {
   const occupied = data.live.Protected;
   $("#finish").hidden = occupied;
   if (occupied)
-    notice("Diretta in corso. Puoi salvare un’altra proiezione in archivio.");
+    toast("Diretta in corso. Puoi salvare un’altra proiezione in archivio.", {glyph:"live"});
   function showReport(r) {
     $("#checks").replaceChildren();
     for (const i of r.Items || []) {
@@ -379,7 +402,9 @@ async function reviewPage(data) {
       $("#save-only").disabled = $("#finish").disabled = false;
     } catch (e) {
       if (e.report?.Items) showReport(e.report);
-      else $("#checks").textContent = e.message;
+      else $("#checks").textContent = "Verifica non completata.";
+      toast(e.message, {type:"error", label:"Vedi controllo tecnico",
+        run:() => $("#checks").scrollIntoView({block:"center"})});
     } finally {
       $("#checks").setAttribute("aria-busy", "false");
       $("#check").disabled = false;
@@ -398,6 +423,7 @@ async function reviewPage(data) {
           DraftID: draft.id,
         });
         finishDraft(draft);
+        afterNavigation(only ? "Proiezione salvata in archivio." : "Proiezione salvata e selezionata.");
         location.assign(only ? "/progetti" : "/diretta");
       });
   await check();
@@ -437,6 +463,7 @@ boot(async (data) => {
           Step: view,
         });
         finishDraft(draft);
+        afterNavigation("Bozza salvata.");
         location.assign("/progetti");
       } finally {
         form.inert = false;

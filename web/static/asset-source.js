@@ -1,4 +1,4 @@
-import { $, api, icon, modal, imageURL } from "./core.js";
+import { $, api, icon, modal, imageURL, notice } from "./core.js";
 import { pickFile, designCard } from "./media.js";
 import { stepper } from "./controls.js";
 export async function preview(img, file) {
@@ -17,12 +17,11 @@ export async function preview(img, file) {
 async function chooseCountdown(initial = 10) {
   const d = modal(
     "Crea il conto alla rovescia",
-    `<div class="leader-preview"><div class="leader-still" aria-hidden="true"><b></b></div><video muted playsinline preload="none" hidden></video></div><form id="leader-form"><div class="leader-duration"><div><h3>Da quale numero parti?</h3><p>Un secondo per numero, fino a 1. Il video può essere riutilizzato nelle tue proiezioni.</p></div><div id="leader-length" class="time-fields"></div></div><p role="status" id="leader-status"></p><div class="form-footer"><button class="button" type="button" id="leader-play">${icon("play")}Anteprima</button><button class="button primary">${icon("check")}Usa conto alla rovescia</button></div></form>`,
+    `<div class="leader-preview"><div class="leader-still" aria-hidden="true"><b></b></div><video muted playsinline preload="none" hidden></video></div><form id="leader-form"><div class="leader-duration"><div><h3>Da quale numero parti?</h3><p>Un secondo per numero, fino a 1. Il video può essere riutilizzato nelle tue proiezioni.</p></div><div id="leader-length" class="time-fields"></div></div><div class="form-footer"><button class="button" type="button" id="leader-play">${icon("play")}Anteprima</button><button class="button primary">${icon("check")}Usa conto alla rovescia</button></div></form>`,
   );
   let seconds = initial,
     result = null;
-  const video = d.querySelector("video"),
-    status = $("#leader-status");
+  const video = d.querySelector("video");
   const still = d.querySelector(".leader-still");
   function resetDial() {
     still.querySelector("b").textContent = String(seconds);
@@ -44,7 +43,7 @@ async function chooseCountdown(initial = 10) {
         video.pause();
         video.removeAttribute("src");
         video.load();
-        status.textContent = "";
+        notice("");
       },
     ),
   );
@@ -57,11 +56,11 @@ async function chooseCountdown(initial = 10) {
       await video.play();
       still.hidden = true;
       video.hidden = false;
-      status.textContent = "";
+      notice("");
     } catch (error) {
       if (error.name === "AbortError") return;
       resetDial();
-      status.textContent = "Anteprima video non disponibile in questo browser.";
+      if (video.isConnected && d.open) notice("Anteprima video non disponibile in questo browser.", true);
     }
   };
   $("#leader-form").onsubmit = (e) => {

@@ -1,5 +1,5 @@
 // The PC checks GitHub once for all tabs. The operator decides when to download.
-export function monitorUpdates(api, icon) {
+export function monitorUpdates(api, toast, dismissToast) {
   const panel = document.getElementById("aggiornamenti");
   const check = document.getElementById("check-updates");
   const card = document.getElementById("update-card");
@@ -23,24 +23,11 @@ export function monitorUpdates(api, icon) {
       if (sessionStorage.getItem(key) === version) return;
       sessionStorage.setItem(key, version);
     } catch {}
-    const toast = document.createElement("aside");
-    toast.id = "update-toast";
-    toast.setAttribute("role", "status");
-    toast.innerHTML = `<a href="/postazione#aggiornamenti">
-      <span class="tile-icon">${icon("update")}</span>
-      <span><strong></strong><small>Vedi aggiornamento ${icon("arrow")}</small></span></a>
-      <button type="button" class="icon-btn" aria-label="Chiudi avviso">${icon("close")}</button>`;
-    toast.querySelector("strong").textContent = "Intervallo " + version + " disponibile";
-    toast.querySelector("button").onclick = () => toast.remove();
-    if (panel) toast.querySelector("a").onclick = event => {
-      event.preventDefault();
-      toast.remove();
-      visitPanel();
-    };
-    document.body.append(toast);
-    setTimeout(() => {
-      if (!toast.matches(":hover, :focus-within")) toast.remove();
-    }, 14000);
+    toast("Intervallo " + version + " disponibile", {
+      type:"update", key:"update", id:"update-toast", timeout:14000,
+      label:"Vedi aggiornamento", href:"/postazione#aggiornamenti",
+      run:panel ? visitPanel : undefined,
+    });
   }
   function display(release) {
     const {Latest, Available, Problem, CheckedAt, Page, Download} = release;
@@ -78,10 +65,19 @@ export function monitorUpdates(api, icon) {
     try {
       const {release, quiet} = await api("updates", {manual});
       if (panel) display(release);
-      if (manual) document.getElementById("update-toast")?.remove();
+      if (manual) {
+        dismissToast("update");
+        if (release.Problem) toast(release.Problem, {type:"error"});
+        else if (release.Available) toast("Intervallo " + release.Latest + " disponibile", {
+          type:"update", label:"Vedi aggiornamento", run:visitPanel,
+        });
+        else toast("Intervallo è aggiornato.", {type:"success"});
+      }
       if (!manual && !quiet && release.Available) showToast(release.Latest);
     } catch {
-      if (panel) display({Problem:"Verifica non riuscita. Riprova tra poco."});
+      const problem = "Verifica non riuscita. Riprova tra poco.";
+      if (panel) display({Problem:problem});
+      if (manual) toast(problem, {type:"error"});
     } finally {
       checking = false;
       if (check) {

@@ -2,7 +2,7 @@
 
 Regia di proiezione per Windows x64. Il computer di sala riproduce il film con LibVLC e ospita le pagine usate dagli operatori sulla rete locale.
 
-**Versione 0.13.1** · Installa la stessa versione su tutti i PC di sala prima di usare le regole per singolo elemento. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
+**Versione 0.13.2** · Installa la stessa versione su tutti i PC di sala prima di usare le regole per singolo elemento. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
 
 ## Prima prova
 

@@ -23,6 +23,7 @@ export async function checkStation({go, run, wait, click, pause, screen, viewpor
   await screen("station-top");
   await click("#verify-engine");
   await wait("document.querySelector('#engine').textContent.includes('Video di prova letto')");
+  await wait("document.querySelector('.toast[data-type=success]')?.textContent.includes('Motore pronto')");
   await run("window.scrollTo(0,document.documentElement.scrollHeight)");
   await pause(250);
   await screen("station-output");
@@ -62,11 +63,13 @@ export async function checkStation({go, run, wait, click, pause, screen, viewpor
   await run("window.offline=true");
   await click("#check-updates");
   await wait("document.querySelector('#update-card').dataset.status==='error'");
+  await wait("document.querySelector('.toast[data-type=error]')?.textContent.includes('GitHub non raggiungibile')");
   assert.equal(await value("document.querySelector('#download-update').hidden"),true);
   assert.equal(await value("window.testCalls.at(-1)"),true);
   await run("window.offline=false");
   await click("#check-updates");
   await wait("document.querySelector('#update-card').dataset.status==='new'");
+  await wait("document.querySelector('.toast[data-type=update]')?.textContent.includes('0.14.0')");
   await go("/");
   await wait("window.testCalls.length>0");
   await pause(200);

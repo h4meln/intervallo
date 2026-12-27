@@ -14,6 +14,7 @@ import {
   forgetProjectDraft,
   confirmAction,
   notice,
+  afterNavigation,
 } from "./core.js";
 import { picture } from "./branding.js";
 boot(async (data) => {
@@ -74,7 +75,9 @@ boot(async (data) => {
     $("#search-label").hidden = list.length < 2;
     if (list.length < 2) $("#search").value = "";
     draw();
-    notice(draft ? "Bozza eliminata." : "Proiezione eliminata.");
+    const message = draft ? "Bozza eliminata." : "Proiezione eliminata.";
+    if (list.length) notice(message);
+    else afterNavigation(message);
   }
   function draw() {
     host.replaceChildren();

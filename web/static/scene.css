@@ -184,10 +184,6 @@ dialog:has(.scene-deck) .dialog-head h2 {
   min-height: 32px;
   border: 1px solid #72857a;
 }
-#jump-error:not(:empty) {
-  width: 100%;
-  color: #ffd29b;
-}
 .scrub-area {
   margin-top: 5px;
 }

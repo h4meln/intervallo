@@ -8,6 +8,10 @@ import {
   modal,
   duration,
   notice,
+  toast,
+  dismissToast,
+  fieldError,
+  afterNavigation,
 } from "./core.js";
 import { chooseAsset } from "./assets.js";
 import { preview } from "./asset-source.js";
@@ -141,6 +145,7 @@ export function intervalPage(p, room, persist, nextForm) {
     );
     $("#model-create").onclick = async () => {
       try {
+        if (!$("#model-name").reportValidity()) return;
         await api("assets", {
           Action: "template",
           Template: { ...p, Name: $("#model-name").value },
@@ -181,6 +186,7 @@ export function intervalPage(p, room, persist, nextForm) {
             delete p.ResumeAtMS;
           persist();
           d.close();
+          afterNavigation("Modello applicato alla scaletta.");
           location.reload();
         };
         $("#dialog-body").append(b);
@@ -196,6 +202,12 @@ export function intervalPage(p, room, persist, nextForm) {
     leadHost = $("#lead-sequence"),
     add = $("#add-item");
   let busy = false;
+  function waitError(error) {
+    toast(error.textContent, {
+      type:"error", key:"wait", label:"Vedi nella scaletta",
+      run:() => error.closest(".step-wait")?.scrollIntoView({block:"center"}),
+    });
+  }
   function move(from, to, keyboard) {
     if (busy) return;
     try {
@@ -212,6 +224,7 @@ export function intervalPage(p, room, persist, nextForm) {
   }
   async function choose(index, before = false) {
     if (busy) return;
+    notice("");
     busy = true;
     const items = before ? p.LeadIn : p.Sequence;
     const form = $("#wizard-form");
@@ -235,6 +248,7 @@ export function intervalPage(p, room, persist, nextForm) {
     }
   }
   function draw() {
+    dismissToast("wait");
     syncLast(p);
     visibleClips.disconnect();
     drawGroup(leadHost, p.LeadIn, true);
@@ -242,7 +256,6 @@ export function intervalPage(p, room, persist, nextForm) {
     $("#empty-sequence").hidden = p.Sequence.length > 0;
     add.disabled = p.Sequence.length >= 128;
     $("#add-lead").disabled = p.LeadIn.length >= 128;
-    $("#next").disabled = !none && p.Sequence.length === 0;
     persist();
   }
   function drawGroup(container, items, before) {
@@ -337,7 +350,7 @@ export function intervalPage(p, room, persist, nextForm) {
               s[key] = n;
               syncLast(p);
               persist();
-              checkTimes();
+              checkTimes(true);
             });
           }
         };
@@ -367,20 +380,22 @@ export function intervalPage(p, room, persist, nextForm) {
         );
         const error = document.createElement("small");
         error.className = "step-error";
-        error.setAttribute("role", "alert");
         controls.append(error);
-        function checkTimes() {
+        function checkTimes(report = false) {
           const invalid = [...controls.querySelectorAll(".time-fields")].some(
             (f) =>
               [...f.querySelectorAll("input")].every(
                 (input) => Number(input.value) === 0,
               ),
           );
-          error.textContent = invalid
+          const message = invalid
             ? "Imposta almeno un secondo oppure disattiva il limite."
             : s.MaxWait && s.MaxWait < s.MinWait
               ? "L’attesa massima deve essere almeno pari alla minima."
               : "";
+          if (message === error.textContent) return;
+          error.textContent = message;
+          if (report) waitError(error);
         }
         checkTimes();
         continue;
@@ -426,19 +441,21 @@ export function intervalPage(p, room, persist, nextForm) {
   draw();
   nextForm(async () => {
     const bad = $(".step-error:not(:empty)");
-    if (bad) {
-      bad.scrollIntoView({ block: "center" });
-      throw new Error(bad.textContent);
+    if (bad) return waitError(bad);
+    if (!none && !p.Sequence.length) {
+      toast("Aggiungi un contenuto all’intervallo.", {
+        type:"error", label:"Apri libreria", run:() => add.click(),
+      });
+      return;
     }
-    if (!none && !p.Sequence.length)
-      throw new Error("Aggiungi un contenuto all’intervallo.");
     for (const [i, s] of [...p.LeadIn, ...(none ? [] : p.Sequence)].entries()) {
       if (
         (s.Advance === "auto" && (s.Seconds < 1 || s.Seconds > 86400)) ||
         s.MinWait > 86400 ||
         s.MaxWait > 86400
       )
-        throw new Error(
+        return fieldError(
+          $("#wizard-form").querySelectorAll(".sequence-item")[i].querySelector(".time-fields input"),
           "Controlla i tempi dell’elemento " +
             (i + 1) +
             ". Puoi impostare da 1 secondo a 24 ore.",

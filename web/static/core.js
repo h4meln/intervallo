@@ -1,3 +1,4 @@
+import { createToasts } from "./toasts.js";
 import { manualStep, stepLabel, playsOnce } from "./plan.js";
 import { picture } from "./branding.js";
 import { enhanceSelects } from "./select.js";
@@ -94,12 +95,10 @@ export const phases = {
   done: "Proiezione terminata",
   error: "Proiezione interrotta",
 };
+const feedback = createToasts(icon);
+export const { toast, dismissToast, fieldError, afterNavigation } = feedback;
 export function notice(text, error = false) {
-  const el = $("#notice");
-  el.textContent = text;
-  el.hidden = !text;
-  el.classList.toggle("error", error);
-  if (error) el.scrollIntoView({ block: "nearest" });
+  toast(text, { type: error ? "error" : "success" });
 }
 class ConnectionError extends Error {}
 
@@ -220,7 +219,7 @@ async function initialState() {
       return await Promise.all([api("access"), api("status")]);
     } catch (e) {
       if (!(e instanceof ConnectionError) || delay === 2500) throw e;
-      notice("Collegamento alla regia in corso…");
+      toast("Collegamento alla regia in corso…", {glyph:"network"});
     }
   }
 }
@@ -242,7 +241,8 @@ async function connect(render) {
         }),
       );
     } catch {}
-    if (data.recovery) notice(data.recovery);
+    feedback.showPending();
+    if (data.recovery) toast(data.recovery, {type:"warning", key:"recovery", timeout:0});
     $("#side-role").textContent = access.local
       ? "PC di proiezione"
       : "Dispositivo associato";
@@ -276,22 +276,19 @@ async function connect(render) {
     ready();
     if (access.local) {
       import("./updates.js")
-        .then(({ monitorUpdates }) => monitorUpdates(api, icon))
+        .then(({ monitorUpdates }) => monitorUpdates(api, toast, dismissToast))
         .catch(() => {});
     }
     window.addEventListener("pageshow", (event) => {
       if (event.persisted) ready();
     });
   } catch (e) {
-    notice(e.message, true);
-    if (e instanceof ConnectionError) {
-      const retry = document.createElement("button");
-      retry.type = "button";
-      retry.className = "button subtle";
-      retry.innerHTML = icon("reset") + "Ricollega regia";
-      retry.onclick = () => location.reload();
-      $("#notice").append(" ", retry);
-    }
+    dismissToast();
+    toast(e.message, {
+      type:"error", key:"startup", timeout:0,
+      label:e instanceof ConnectionError ? "Ricollega regia" : "Riprova",
+      run:() => location.reload(),
+    });
   }
 }
 export function modal(title, html) {
@@ -478,7 +475,7 @@ export async function demo() {
   location.assign("/diretta");
 }
 export function watch(refresh) {
-  let pending = false;
+  let pending = false, offline = false;
   const tick = async () => {
     if (pending || document.hidden) return;
     pending = true;
@@ -486,13 +483,13 @@ export function watch(refresh) {
       const data = await api("status");
       appearance(data.appearance);
       refresh(data);
-      if ($("#notice").dataset.offline) {
-        delete $("#notice").dataset.offline;
-        notice("");
+      if (offline) {
+        offline = false;
+        dismissToast("connection");
       }
     } catch (e) {
-      $("#notice").dataset.offline = "1";
-      notice(e.message, true);
+      if (!offline) toast(e.message, {key:"connection", type:"error", glyph:"unlink", timeout:0});
+      offline = true;
     } finally {
       pending = false;
     }

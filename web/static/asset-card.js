@@ -1,4 +1,4 @@
-import { api, esc, baseName, fileName, duration, icon, confirmAction, action } from "./core.js";
+import { api, esc, baseName, fileName, duration, icon, confirmAction, action, notice } from "./core.js";
 import { pickFile } from "./media.js";
 import { stepLabel } from "./plan.js";
 
@@ -31,6 +31,7 @@ export function templateCard(t, refresh) {
         )
       ) {
         await api("assets", { Action: "remove", ID: t.ID });
+        notice("Modello rimosso · " + t.Name);
         await refresh();
       }
     });
@@ -97,8 +98,10 @@ export function mediaCard(a, {shelf, kind, choose, create, refresh, observe}) {
           if (other !== video) other.pause();
         try {
           await video.play();
-        } catch {
+        } catch (error) {
+          if (error.name === "AbortError" || !video.isConnected) return;
           unsupported();
+          notice("Anteprima non disponibile nel browser · " + name, true);
         }
       };
       video.onerror = unsupported;
@@ -172,6 +175,7 @@ export function mediaCard(a, {shelf, kind, choose, create, refresh, observe}) {
             File: a.File,
             Key: entry.Path,
           });
+          notice("Contenuto ricollegato · " + entry.Name);
           await refresh();
         }
       }).disabled = a.Active;
@@ -186,6 +190,7 @@ export function mediaCard(a, {shelf, kind, choose, create, refresh, observe}) {
         )
       ) {
         await api("assets", { Action: "hide", File: a.File });
+        notice("Rimosso dalla libreria · " + name);
         await refresh();
       }
     }).disabled = a.Active;

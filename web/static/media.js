@@ -8,6 +8,8 @@ import {
   modal,
   pin,
   stationAccess,
+  notice,
+  toast,
 } from "./core.js";
 
 export function sendFile(file, onProgress = () => {}, signal) {
@@ -128,8 +130,8 @@ export function pickFile(kind, title, acceptFolder = false) {
       render();
     } catch (e) {
       if (isOpen() && revision === generation) {
-        $("#files").textContent = "";
-        status.textContent = e.message;
+        $("#files").textContent = "Cartella non disponibile.";
+        toast(e.message, {type:"error", label:"Riprova", run:() => browse(next)});
       }
     }
   }
@@ -155,7 +157,7 @@ export function pickFile(kind, title, acceptFolder = false) {
     status.textContent = location ? "Collegamento alla cartella…" : folder
       ? "Scegli una cartella nella finestra di Windows."
       : "Scegli il file nella finestra di Windows.";
-    let message = "",
+    let message = "", failed = false,
       next = trail;
     try {
       if (folder) {
@@ -177,13 +179,14 @@ export function pickFile(kind, title, acceptFolder = false) {
         if (file && isOpen()) choose(file);
       }
     } catch (e) {
+      failed = true;
       message = e.message;
     } finally {
       nativeRequest = null;
       if (isOpen() && !result) {
         controls.forEach((b) => (b.disabled = false));
         await browse(next);
-        if (message && isOpen()) status.textContent = message;
+        if (message && isOpen()) notice(message, failed);
       }
     }
   }
@@ -209,7 +212,8 @@ export function pickFile(kind, title, acceptFolder = false) {
         .split(",")
         .includes("." + file.name.split(".").pop().toLowerCase())
     ) {
-      status.textContent = "Scegli un file del tipo indicato.";
+      input.value = "";
+      notice("Scegli un file del tipo indicato.", true);
       return;
     }
     upload = new AbortController();
@@ -235,7 +239,7 @@ export function pickFile(kind, title, acceptFolder = false) {
         ),
       );
     } catch (e) {
-      status.textContent = e.message;
+      if (isOpen()) toast(e.message, {type:upload.signal.aborted ? "info" : "error"});
     } finally {
       upload = null;
       input.value = "";
@@ -244,10 +248,9 @@ export function pickFile(kind, title, acceptFolder = false) {
         $("#dismiss").disabled =
           false;
       $("#cancel-copy").hidden = true;
-      if (!result && dialog.open) {
-        const message = status.textContent;
+      if (!result && isOpen()) {
+        $("#transfer").hidden = true;
         await browse(trail);
-        status.textContent = message;
       }
     }
   };
@@ -400,7 +403,7 @@ export function designCard(role, existing, room) {
   };
   const dialog = modal(
     "Personalizza il cartello",
-    '<canvas id="canvas" class="card-preview" width="1280" height="720"></canvas><form id="design-form" class="stack"><label>Titolo del cartello<input id="card-title" maxlength="64" required></label><label>Seconda riga<input id="card-sub" maxlength="100"></label><label>Stile<select id="card-style"><option value="notte">Velluto verde</option><option value="sipario">Sipario</option><option value="inchiostro">Inchiostro</option><option value="biglietto">Biglietto avorio</option><option value="raggiera">Raggiera ambrata</option><option value="pellicola">Pellicola</option></select></label><div class="card-type-controls"><label>Carattere<select id="card-font"><option value="serif">Classico · Georgia</option><option value="sans">Moderno · Arial</option><option value="mono">Macchina da scrivere · Consolas</option></select></label><label>Posizione<select id="card-position"><option value="left">A sinistra</option><option value="center">Centrato</option><option value="lower">In basso a sinistra</option></select></label><label>Dimensione titolo<select id="card-scale"><option value="piccolo">Piccola</option><option value="standard">Media</option><option value="grande">Grande</option></select></label></div><p id="design-error" role="status"></p><button class="button primary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#check"></use></svg>Usa questo cartello</button></form>',
+    '<canvas id="canvas" class="card-preview" width="1280" height="720"></canvas><form id="design-form" class="stack"><label>Titolo del cartello<input id="card-title" maxlength="64" required></label><label>Seconda riga<input id="card-sub" maxlength="100"></label><label>Stile<select id="card-style"><option value="notte">Velluto verde</option><option value="sipario">Sipario</option><option value="inchiostro">Inchiostro</option><option value="biglietto">Biglietto avorio</option><option value="raggiera">Raggiera ambrata</option><option value="pellicola">Pellicola</option></select></label><div class="card-type-controls"><label>Carattere<select id="card-font"><option value="serif">Classico · Georgia</option><option value="sans">Moderno · Arial</option><option value="mono">Macchina da scrivere · Consolas</option></select></label><label>Posizione<select id="card-position"><option value="left">A sinistra</option><option value="center">Centrato</option><option value="lower">In basso a sinistra</option></select></label><label>Dimensione titolo<select id="card-scale"><option value="piccolo">Piccola</option><option value="standard">Media</option><option value="grande">Grande</option></select></label></div><button class="button primary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#check"></use></svg>Usa questo cartello</button></form>',
   );
   let result = null;
   for (const [selector, key] of [
@@ -444,7 +447,7 @@ export function designCard(role, existing, room) {
       result = { entry, design: d };
       dialog.close();
     } catch (error) {
-      $("#design-error").textContent = error.message;
+      notice(error.message, true);
     } finally {
       saving = false;
       e.submitter.disabled = false;

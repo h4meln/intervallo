@@ -1,4 +1,4 @@
-import { $, api, duration, modal, icon, baseName, fileName } from "./core.js";
+import { $, api, notice, toast, fieldError, duration, modal, icon, baseName, fileName } from "./core.js";
 import { previewFrames } from "./preview-frames.js";
 
 const stamp = (t) => {
@@ -17,7 +17,7 @@ export function findScene(project, setCut, resume = false) {
       <div class="scene-screen"><video id="film-preview" playsinline preload="auto"></video><div id="scrub-still" hidden aria-hidden="true"><canvas></canvas><span></span></div><span id="scene-wait" hidden>Caricamento…</span><span id="audition-state" hidden>Prova dello stacco</span></div>
       <div class="edit-console">
         <div class="scene-readout"><button type="button" class="scene-play" id="scene-play" aria-label="Riproduci" title="Riproduci (spazio)" disabled>${icon("play")}</button><div class="clock-pair"><button id="time-entry" type="button" aria-label="Vai a un tempo preciso" title="Inserisci un tempo preciso" disabled><output id="scene-time" aria-live="off">00:00,000</output>${icon("edit")}</button><span> / </span><span id="scene-total" aria-label="Durata">—</span></div><button type="button" class="scene-sound" id="scene-audio" aria-label="Silenzia" title="Silenzia" disabled>${icon("volume")}</button></div>
-        <form id="time-jump" hidden><label for="jump-value">Vai al tempo <small>hh:mm:ss,mmm</small></label><div><input id="jump-value" aria-describedby="jump-error" autocomplete="off" spellcheck="false"><button aria-label="Vai al tempo inserito" title="Vai">${icon("check")}</button><button type="button" id="cancel-jump" aria-label="Annulla">${icon("close")}</button></div><small id="jump-error" role="status"></small></form>
+        <form id="time-jump" hidden><label for="jump-value">Vai al tempo <small>hh:mm:ss,mmm</small></label><div><input id="jump-value" autocomplete="off" spellcheck="false"><button aria-label="Vai al tempo inserito" title="Vai">${icon("check")}</button><button type="button" id="cancel-jump" aria-label="Annulla">${icon("close")}</button></div></form>
         <div class="scrub-area"><div id="hover-frame" hidden aria-hidden="true"><canvas width="192" height="108"></canvas><span></span></div><input id="scene-scrub" type="range" min="0" max="1" step=".001" value="0" aria-label="Posizione nel film" disabled></div>
         <div id="scene-ruler" aria-hidden="true"></div>
         <div class="scene-navigation"><div class="scale-choice" role="group" aria-label="Scala temporale"><button type="button" id="full-range" aria-pressed="true" disabled>Film intero</button><button type="button" id="zoom-range" aria-pressed="false" disabled>${icon("target")}Zoom 10 s</button></div><button type="button" id="midpoint" class="scene-mid" disabled>${icon("target")}Metà esatta</button></div>
@@ -154,7 +154,7 @@ export function findScene(project, setCut, resume = false) {
     video.play().catch((e) => {
       if (!closed && e.name !== "AbortError") {
         stopAtCut();
-        status.textContent = "Impossibile riprodurre questo film nel browser.";
+        notice("Impossibile riprodurre questo film nel browser.", true);
       }
     });
   }
@@ -241,13 +241,14 @@ export function findScene(project, setCut, resume = false) {
     audio.disabled = play.disabled = true;
     status.textContent =
       "Il browser non visualizza questo formato. Puoi scegliere il tempo di stacco e provarlo in sala.";
+    toast(status.textContent, {type:"warning"});
     try {
       const result = await api(
         "duration?path=" + encodeURIComponent(project.Film),
       );
       if (!closed) ready(result.milliseconds / 1000);
     } catch {
-      if (!closed) status.textContent += " Durata non disponibile.";
+      if (!closed) notice("Durata del film non disponibile.", true);
     }
   }
   video.onerror = fallback;
@@ -349,6 +350,7 @@ export function findScene(project, setCut, resume = false) {
   const timeForm = $("#time-jump"),
     timeInput = $("#jump-value");
   function closeTimeEntry() {
+    notice("");
     timeForm.hidden = true;
     $("#time-entry").focus({ preventScroll: true });
   }
@@ -360,7 +362,7 @@ export function findScene(project, setCut, resume = false) {
     }
     timeInput.value = stamp(current);
     timeInput.removeAttribute("aria-invalid");
-    $("#jump-error").textContent = "";
+    notice("");
     timeForm.hidden = false;
     timeInput.focus();
     timeInput.select();
@@ -379,8 +381,7 @@ export function findScene(project, setCut, resume = false) {
       : NaN;
     if (!Number.isFinite(at) || (m[1] && Number(m[2]) >= 60) || at >= length) {
       timeInput.setAttribute("aria-invalid", "true");
-      $("#jump-error").textContent =
-        "Inserisci un tempo del film, per esempio 01:24,500.";
+      fieldError(timeInput,"Inserisci un tempo del film, per esempio 01:24,500.");
       return;
     }
     jump(at);

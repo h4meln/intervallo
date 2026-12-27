@@ -15,6 +15,8 @@ import {
   runList,
   confirmAction,
   notice,
+  toast,
+  dismissToast,
   baseName,
   fileName,
   icon,
@@ -35,10 +37,21 @@ function dockMenu() {
   if (menu.parentElement !== parent) parent.prepend(menu);
 }
 let offline = false,
+  connectionReported = false,
   readOnly = false,
   last = 0,
   request = 0;
-function connection(lost = false) {
+function connection(lost = false, details) {
+  if (lost && !connectionReported && details !== false) {
+    connectionReported = true;
+    toast(details || "Collegamento interrotto. Comandi sospesi.", {
+      key:"connection", type:"error", timeout:0, glyph:"unlink",
+    });
+  }
+  if (!lost && connectionReported) {
+    connectionReported = false;
+    dismissToast("connection");
+  }
   offline = lost;
   $("#room-strip").classList.toggle("lost", lost);
   $("#freshness").textContent =
@@ -99,9 +112,8 @@ async function refresh() {
     connection();
   } catch (e) {
     if (n === request) {
-      connection(true);
+      connection(true, e.message);
       if (room) alerts?.lost();
-      if (!latest) notice(e.message, true);
     }
   }
 }
@@ -420,6 +432,8 @@ function controlButton(host, command, label, style, p, s) {
   host.append(b);
 }
 function paint(data) {
+  if (data.state.Error !== latest?.state.Error)
+    toast(data.state.Error, {key:"playback", type:"error"});
   latest = data;
   const l = data.live,
     saved = data.interrupted;
@@ -863,7 +877,7 @@ boot(async (data, access) => {
     tick();
   }, 850);
   document.addEventListener("visibilitychange", () => {
-    connection(true);
+    connection(true, false);
     if (!document.hidden) tick();
   });
   window.addEventListener("offline", () => connection(true));

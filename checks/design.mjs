@@ -201,12 +201,17 @@ export async function checkDesign({
   await wait(
     "document.querySelector('#sequence .step-error').textContent.includes('massima')",
   );
+  await wait("document.querySelector('.toast')?.textContent.includes('massima')");
+  await click(".toast-close");
+  await click("#next");
+  await wait("document.querySelector('.toast')?.textContent.includes('Vedi nella scaletta')");
   await run(
     "document.querySelector('#pause-0-wait-min-time input').value='0';document.querySelector('#pause-0-wait-min-time input').dispatchEvent(new Event('input',{bubbles:true}))",
   );
   await wait(
     "document.querySelector('#sequence .step-error').textContent===''",
   );
+  await wait("!document.querySelector('.toast')");
 
   await size(390, 844);
   await fit();
