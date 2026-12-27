@@ -29,22 +29,7 @@
     <button class="button primary" id="send-invite" disabled><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#network"></use></svg><span>Invia richiesta</span></button>
   </div>
   <div class="actions" id="scan-empty" hidden><button class="button" id="scan-again"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#reset"></use></svg>Riprova</button></div>
-  <button class="button subtle" id="use-code"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg>Usa un codice</button>
 </section>
-<div id="room-index">
-<div id="rooms" aria-label="Sale associate"></div>
-<p id="linked-info" role="status" hidden></p>
-<div class="panel room-preferences">
-  <label class="switch-row" id="visibility-row" hidden><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#network"></use></svg><span>Visibile in rete<small id="visibility-hint">Consenti alle altre regie di invitare questa sala.</small></span><input type="checkbox" id="visible-room" role="switch"><span class="switch-track" aria-hidden="true"></span></label>
-  <label class="switch-row room-sound"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#bell"></use></svg><span>Avvisi sonori<small>Con la pagina aperta</small></span><input type="checkbox" id="sounds" role="switch"><span class="switch-track" aria-hidden="true"></span></label>
-</div>
-<section class="panel" id="rooms-secure" hidden>
-  <div class="setting-title"><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg></span><h2>Collegati alla regia multisala</h2></div>
-  <p>Sul PC che coordina le sale, apri <strong>Le mie sale → Gestisci le associazioni → Accesso da telefono</strong>. L’indirizzo HTTPS compare quando attivi la visibilità o invii il primo invito.</p>
-  <p>Apri quell’indirizzo su questo dispositivo e confronta l’impronta del certificato con quella mostrata sul PC.</p>
-  <a class="button" href="/diretta"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#live"></use></svg>Telecomando di questa sala</a>
-</section>
-<template id="icon-picker">{{template "icon-options" .}}</template>
 <details class="panel" id="manage" hidden>
   <summary><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#network"></use></svg></span><span>Gestisci le associazioni<small>Codice manuale, telefono e permessi</small></span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#down"></use></svg></summary>
   <div class="room-tools">
@@ -54,7 +39,7 @@
       <label>Da qui potrai<select id="grant"><option value="view">Solo visualizzare lo stato</option><option value="control">Visualizzare e comandare</option></select></label>
       <button class="button primary" id="invite"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"></use></svg>Genera invito</button>
       <div id="invitation" hidden>
-        <p>Ora apri <strong>Le mie sale → Gestisci le associazioni</strong> sull’altro PC e cerca <strong>Collega questa sala</strong>.</p><small>Indirizzo del coordinatore</small><strong id="invite-address"></strong>
+        <p>Ora apri <strong>Le mie sale → Aggiungi sala → Gestisci le associazioni</strong> sull’altro PC e cerca <strong>Collega questa sala</strong>.</p><small>Indirizzo del coordinatore</small><strong id="invite-address"></strong>
         <label>Codice monouso · 5 minuti<input readonly id="invite-code"></label>
         <button class="button" id="invite-copy"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#copy"></use></svg>Copia codice</button>
       </div>
@@ -73,5 +58,19 @@
   </div>
   <div id="room-access" hidden><h3>Autorizzazioni delle sale</h3><div id="peer-list"></div></div>
 </details>
+<div id="room-index">
+<div id="rooms" aria-label="Sale associate"></div>
+<p id="linked-info" role="status" hidden></p>
+<div class="panel room-preferences">
+  <label class="switch-row" id="visibility-row" hidden><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#network"></use></svg><span>Visibile in rete<small id="visibility-hint">Consenti alle altre regie di invitare questa sala.</small></span><input type="checkbox" id="visible-room" role="switch"><span class="switch-track" aria-hidden="true"></span></label>
+  <label class="switch-row room-sound"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#bell"></use></svg><span>Avvisi sonori<small>Con la pagina aperta</small></span><input type="checkbox" id="sounds" role="switch"><span class="switch-track" aria-hidden="true"></span></label>
+</div>
+<section class="panel" id="rooms-secure" hidden>
+  <div class="setting-title"><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg></span><h2>Collegati alla regia multisala</h2></div>
+  <p>Sul PC che coordina le sale, apri <strong>Le mie sale → Aggiungi sala → Gestisci le associazioni → Accesso da telefono</strong>. L’indirizzo HTTPS compare quando attivi la visibilità o invii il primo invito.</p>
+  <p>Apri quell’indirizzo su questo dispositivo e confronta l’impronta del certificato con quella mostrata sul PC.</p>
+  <a class="button" href="/diretta"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#live"></use></svg>Telecomando di questa sala</a>
+</section>
+<template id="icon-picker">{{template "icon-options" .}}</template>
 </div>
 {{end}}

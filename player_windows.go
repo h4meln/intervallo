@@ -267,14 +267,16 @@ func (s *Screen) close() {
 }
 
 type Player struct {
-	film    bool
-	project Project
-	sound   SoundSettings
-	warning string
-	engine  *Engine
-	screen  *Screen
-	players [2]uintptr
-	active  int
+	film           bool
+	project        Project
+	sound          SoundSettings
+	warning        string
+	engine         *Engine
+	screen         *Screen
+	players        [2]uintptr
+	active         int
+	standby        string // film cued on the hidden player behind the last lead-in still
+	frameRequested bool
 }
 type Playback struct {
 	TimeMS, LengthMS int
@@ -312,6 +314,72 @@ func launchPlayer(displayID string, rehearsal bool, roomIcon string) (*Player, e
 	return p, nil
 }
 
+func (p *Player) load(player uintptr, path string, start int, repeat, film, paused bool) error {
+	e := p.engine
+	media := e.media(path)
+	if media == 0 {
+		return errors.New("LibVLC non riesce ad aprire il file.")
+	}
+	defer e.call("media_release", media)
+	if film && p.project.AudioTrack != nil {
+		e.option(media, fmt.Sprintf(":audio-track-id=%d", *p.project.AudioTrack))
+	}
+	if film && p.project.Subtitle != nil {
+		e.option(media, fmt.Sprintf(":sub-track-id=%d", *p.project.Subtitle))
+	}
+	if start > 0 {
+		e.option(media, fmt.Sprintf(":start-time=%.3f", float64(start)/1000))
+	}
+	if repeat {
+		e.option(media, ":input-repeat=65535")
+	}
+	if paused {
+		e.option(media, ":start-paused")
+	}
+	e.call("media_player_set_media", player, media)
+	p.route(player)
+	e.call("audio_set_mute", player, 1)
+	if int32(e.call("media_player_play", player)) != 0 {
+		return errors.New("LibVLC non riesce ad avviare il file.")
+	}
+	return nil
+}
+
+func (p *Player) cueFilm(path string) {
+	if p.active < 0 || p.standby != "" {
+		return
+	}
+	player := p.players[1-p.active]
+	if p.load(player, path, 0, false, true, true) == nil {
+		p.standby = path
+		p.frameRequested = false
+	}
+}
+
+// VLC can pause before creating the video output. Ask for the first frame
+// once, on a normal player tick. Never wait here or change the front surface.
+func (p *Player) primeFrame() {
+	if p.standby == "" {
+		return
+	}
+	e := p.engine
+	player := p.players[1-p.active]
+	switch e.call("media_player_get_state", player) {
+	case 4:
+		if !p.frameRequested {
+			e.call("audio_set_mute", player, 1)
+			if e.call("media_player_has_vout", player) == 0 {
+				e.call("media_player_next_frame", player)
+			}
+			p.frameRequested = true
+		}
+	case 3:
+		// If a decoder ignores start-paused, never let it advance off screen.
+		e.call("audio_set_mute", player, 1)
+		e.call("media_player_set_pause", player, 1)
+	}
+}
+
 func (p *Player) play(path string, start int, repeat bool) error {
 	e := p.engine
 	next := 0
@@ -322,28 +390,30 @@ func (p *Player) play(path string, start int, repeat bool) error {
 		e.call("media_player_set_pause", old, 1)
 	}
 	player := p.players[next]
-	media := e.media(path)
-	if media == 0 {
-		return errors.New("LibVLC non riesce ad aprire il file.")
+	if p.standby != "" {
+		match := p.film && p.standby == path && start == 0 && !repeat
+		p.standby = ""
+		if match && p.frameRequested && e.call("media_player_get_state", player) == 4 &&
+			e.call("media_player_has_vout", player) > 0 && e.call("media_player_is_seekable", player) != 0 &&
+			int64(e.call("media_player_get_time", player)) <= 100 {
+			if err := p.tracks(player); err != nil {
+				return err
+			}
+			old := p.players[p.active]
+			// Reset VLC's clock as well as the frame. Otherwise time spent
+			// on the welcome slate can skip the beginning of the movie.
+			e.call("media_player_set_time", player, 0)
+			p.screen.reveal(next)
+			p.active = next
+			p.applySound()
+			e.call("media_player_set_pause", player, 0)
+			e.call("media_player_stop", old)
+			return nil
+		}
+		e.call("media_player_stop", player)
 	}
-	defer e.call("media_release", media)
-	if p.film && p.project.AudioTrack != nil {
-		e.option(media, fmt.Sprintf(":audio-track-id=%d", *p.project.AudioTrack))
-	}
-	if p.film && p.project.Subtitle != nil {
-		e.option(media, fmt.Sprintf(":sub-track-id=%d", *p.project.Subtitle))
-	}
-	if start > 0 {
-		e.option(media, fmt.Sprintf(":start-time=%.3f", float64(start)/1000))
-	}
-	if repeat {
-		e.option(media, ":input-repeat=65535")
-	}
-	e.call("media_player_set_media", player, media)
-	p.route(player)
-	e.call("audio_set_mute", player, 1)
-	if int32(e.call("media_player_play", player)) != 0 {
-		return errors.New("LibVLC non riesce ad avviare il file.")
+	if err := p.load(player, path, start, repeat, p.film, false); err != nil {
+		return err
 	}
 
 	until := time.Now().Add(7 * time.Second)

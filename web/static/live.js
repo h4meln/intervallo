@@ -69,6 +69,9 @@ function connection(lost = false, details) {
       (["next", "resume"].includes(b.dataset.command) &&
         (latest?.state.Minimum > 0 || latest?.state.Once));
 }
+function fromSnapshot(live) {
+  return {...live,live,revision:live.Revision,interrupted:live.Interrupted};
+}
 async function refresh() {
   const n = ++request;
   try {
@@ -98,12 +101,7 @@ async function refresh() {
         connection(true);
         return;
       }
-      data = {
-        ...v.Data,
-        live: v.Data,
-        revision: v.Data.Revision,
-        interrupted: v.Data.Interrupted,
-      };
+      data = fromSnapshot(v.Data);
     } else data = await api("status");
     if (n !== request) return;
 
@@ -408,10 +406,19 @@ function controlButton(host, command, label, style, p, s) {
       b.setAttribute("aria-busy", "true");
     }, 350);
     try {
-      await api(room ? "rooms/" + room + "/control" : "control", {
+      const result = await api(room ? "rooms/" + room + "/control" : "control", {
         ...commandFor(latest.live, cmd),
         ...extra,
-      });
+      }, {signal: AbortSignal.timeout(60000)});
+      // Both endpoints acknowledge the actual post-command state. Invalidate
+      // older polls rather than waiting for another trip through the network.
+      const live = room ? result : result.live;
+      if (live?.RoomID === l.RoomID && live?.state && live?.project) {
+        request++;
+        last = Date.now();
+        if (live.Sequence >= latest.live.Sequence) paint(fromSnapshot(live));
+        connection();
+      } else await refresh();
     } catch (e) {
       notice(
         e.report
@@ -419,8 +426,8 @@ function controlButton(host, command, label, style, p, s) {
           : "Esito da verificare. Controlla lo stato prima di riprovare.",
         true,
       );
-    } finally {
       await refresh();
+    } finally {
       clearTimeout(loading);
       b.removeAttribute("aria-busy");
       $("#room-strip").removeAttribute("aria-busy");

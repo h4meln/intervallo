@@ -355,11 +355,10 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 		answer(w, map[string]int{"seconds": (ms + 999) / 1000, "milliseconds": ms})
 		return
 	}
-	app.Lock()
-	defer app.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	switch r.Method + " " + r.URL.Path {
 	case "GET /api/status":
+		app.Lock()
 		roots := []string{}
 		for _, root := range app.config.Roots {
 			if root == "" {
@@ -370,8 +369,12 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 			}
 			roots = append(roots, root)
 		}
-		answer(w, app.status(roots))
+		status := app.status(roots)
+		app.Unlock()
+		answer(w, status)
 	case "POST /api/shutdown":
+		app.Lock()
+		defer app.Unlock()
 		app.shutdownRequest(w, local)
 	default:
 		reject(w, 404, errors.New("Comando sconosciuto."))

@@ -154,6 +154,8 @@ export function roomFinder(refreshRooms) {
     back.hidden = !finding;
     request.hidden = !p;
     panel.hidden = !finding;
+    $("#manage").hidden = !finding;
+    if (!finding) $("#manage").open = false;
     if (finding) renderSearch();
     $("#visibility-row").hidden = false;
     visible.checked = !!state.visible && !state.linked;
@@ -215,12 +217,6 @@ export function roomFinder(refreshRooms) {
     resetSearch();
     submit({Action:"retry"});
   };
-  $("#use-code").onclick = () => {
-    changeView(false);
-    $("#manage").open = true;
-    $("#manage").scrollIntoView({block:"start"});
-    $("#manage > summary").focus({preventScroll:true});
-  };
   for (const op of ["accept","decline","cancel"]) {
     $("#pair-"+op).onclick = () => {
       if (state.request) submit({Action:op,ID:state.request.ID});
@@ -230,7 +226,9 @@ export function roomFinder(refreshRooms) {
     const pending = state.request;
     if (pending?.CanAbandon && await confirmAction(
       "Interrompere la verifica?",
-      "La sala non ha confermato il collegamento. Se sull’altro PC risulta già associata, scollegala prima di invitarla di nuovo.",
+      pending.Incoming
+        ? "Questa sala verrà scollegata. Se compare ancora sul coordinatore, revoca l’associazione prima di riprovare."
+        : "La sala non ha confermato il collegamento. Se sull’altro PC risulta già associata, scollegala prima di invitarla di nuovo.",
       "Interrompi", "unlink"
     )) submit({Action:"abandon",ID:pending.ID});
   };

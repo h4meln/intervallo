@@ -229,7 +229,30 @@ export async function checkOperator({
     "!document.querySelector('[data-command=next]').disabled && document.querySelector('#timer-label').textContent.includes('automatico')",
   );
   await screen("step-ready");
-  await run("window.recovery=true");
+  // Hold a stale poll across a command. The returned state must appear
+  // immediately even when the next GET has not reached the browser yet.
+  await run(`(()=>{
+    const fetchBefore=window.fetch;
+    window.fetch=async (...args)=>{
+      if (args[0]==="/api/control" && window.releasePoll) {
+        const live=structuredClone(window.heldState);
+        live.Sequence++;
+        live.Version++;
+        Object.assign(live.state,{Phase:"first",Manual:false,Minimum:0});
+        window.advances=(window.advances||0)+1;
+        return Response.json({ok:true,live});
+      }
+      const res=await fetchBefore(...args);
+      if (args[0]!=="/api/status") return res;
+      window.heldState=(await res.clone().json()).live;
+      await new Promise(resolve=>{window.releasePoll=()=>{window.fetch=fetchBefore;resolve()}});
+      return res;
+    };
+  })()`);
+  await wait("!!window.releasePoll");
+  await click("[data-command=next]");
+  await wait("window.advances===1 && !!document.querySelector('[data-command=pause]')",2000);
+  await run("window.releasePoll();window.recovery=true");
   await wait("!!document.querySelector('[data-command=discard-recovery]')");
   await click("[data-command=discard-recovery]");
   await wait("document.activeElement.id==='no'");

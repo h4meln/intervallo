@@ -2,7 +2,7 @@
 
 Regia di proiezione per Windows x64. Il computer di sala riproduce il film con LibVLC e ospita le pagine usate dagli operatori sulla rete locale.
 
-**Versione 0.14.0** · Installa la stessa versione su tutti i PC di sala per usare la ricerca in rete. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
+**Versione 0.14.1** · Installa la stessa versione su tutti i PC di sala per usare la ricerca in rete. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
 
 ## Prima prova
 
@@ -91,10 +91,10 @@ Nel telecomando del coordinatore trovi gli avvisi delle altre sale sotto il nome
 4. Sul PC invitato premi **Vedi richiesta** oppure apri **Le mie sale**. Confronta le sei cifre mostrate sui due PC e controlla i permessi. Premi **Sì, accetta** solo se tutto coincide, altrimenti premi **Rifiuta**. Hai cinque minuti. L’associazione è completa quando la sala compare sul coordinatore.
 5. Se la conferma tarda ad arrivare, lascia le regie accese mentre verificano il collegamento. Se la verifica resta sospesa oltre cinque minuti puoi interromperla. Prima di ripetere l’invito controlla su entrambi i PC se l’associazione risulta già attiva.
 
-La ricerca usa mDNS e DNS-SD su rete IPv4 privata (UDP 5353). La regia usa HTTPS sulla porta TCP indicata in **Gestisci le associazioni → Accesso da telefono**. Alla prima attivazione prova la 18766, poi le porte fino alla 18785 se occupata. Usa una rete fidata e non esporre le porte su Internet.
+La ricerca usa mDNS e DNS-SD su rete IPv4 privata (UDP 5353). La regia usa HTTPS sulla porta TCP indicata in **Aggiungi sala → Gestisci le associazioni → Accesso da telefono**. Alla prima attivazione prova la 18766, poi le porte fino alla 18785 se occupata. Usa una rete fidata e non esporre le porte su Internet.
 
-- **Rete senza multicast** — Premi **Usa un codice** o apri **Gestisci le associazioni**. Sul coordinatore scegli i permessi e premi **Genera invito**. Trasmetti indirizzo e codice all’altra postazione tramite un canale fidato e inseriscili in **Collega questa sala** entro cinque minuti. Il codice è monouso.
-- **Rimozione** — Sul coordinatore apri **Gestisci le associazioni → Autorizzazioni delle sale** e premi **Revoca**. Sulla postazione associata premi **Scollega**.
+- **Rete senza multicast** — Su entrambi i PC apri **Le mie sale → Aggiungi sala → Gestisci le associazioni**. Sul coordinatore scegli i permessi e premi **Genera invito**. Trasmetti indirizzo e codice all’altra postazione tramite un canale fidato e inseriscili in **Collega questa sala** entro cinque minuti. Il codice è monouso.
+- **Rimozione** — Sul coordinatore apri **Aggiungi sala → Gestisci le associazioni → Autorizzazioni delle sale** e premi **Revoca**. Sulla postazione associata premi **Scollega**.
 - **Telefono** — Apri l’indirizzo HTTPS del coordinatore, pagina `/sale`. Verifica sul PC l’impronta SHA-256 del certificato locale autofirmato. Il browser mantiene separata l’associazione HTTPS. L’accesso HTTP sulla porta 18765 resta destinato alla singola sala.
 - **Durante lo spettacolo** — I file restano sui PC di proiezione. Se il coordinatore si spegne, usa i telecomandi locali. Al riavvio le sale restano sospese fino al primo stato aggiornato. Mantieni sincronizzati gli orologi dei PC per la scadenza dei comandi.
 

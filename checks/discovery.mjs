@@ -86,6 +86,7 @@ export async function checkDiscovery({home,appPath,testDir,go,run,wait,click,pau
     await wait("document.querySelector('#room-request').hidden && !document.querySelector('#linked-info').hidden",16000);
     await go("/sale");
     await wait("document.querySelectorAll('.hall-card').length===2 && !document.querySelector('#linked-info').hidden");
+    assert.equal(await value("document.querySelector('#manage').hidden"),true);
     await capture("04-associata");
     await capture("04-mobile",390,850);
     await click("#add-room");
@@ -95,8 +96,11 @@ export async function checkDiscovery({home,appPath,testDir,go,run,wait,click,pau
     await wait("!!document.querySelector('#scan-again').offsetWidth",17000);
     assert.ok(await value("document.querySelector('#scan-hint').textContent.includes('Visibile in rete')"));
     await capture("05-vuota",375,720);
-    await click("#use-code");
+    await click("#manage > summary");
     await wait("document.querySelector('#manage').open && document.querySelector('#invite-panel').offsetWidth>0");
+    await capture("06-associazioni",1280,950);
+    await click("#back-rooms");
+    assert.equal(await value("document.querySelector('#manage').hidden"),true);
   } finally {
     for (const child of processes) child.kill();
   }

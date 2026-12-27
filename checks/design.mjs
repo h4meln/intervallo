@@ -44,9 +44,9 @@ export async function checkDesign({
   await screen("room-start");
   await click("#back-rooms");
   await click("#add-room");
-  await click("#use-code");
-  await wait("document.querySelector('#manage').open && document.querySelector('#address').offsetWidth>0");
   await click("#manage > summary");
+  await wait("document.querySelector('#manage').open && document.querySelector('#address').offsetWidth>0");
+  await click("#back-rooms");
   await run("window.scrollTo(0,0)");
   await click(".edit-portrait");
   await wait("!!document.querySelector('#portrait-form input:checked')");
@@ -61,7 +61,6 @@ export async function checkDesign({
   await wait(
     "document.querySelector('.hall-card img')?.src.endsWith('cappello.png')",
   );
-  await click("#manage > summary");
   await screen("design-single");
   await size(390, 845);
   await click(".edit-portrait");
@@ -69,6 +68,8 @@ export async function checkDesign({
   await click("#cancel-portrait");
   await fit();
   await screen("design-single-mobile");
+  await click("#add-room");
+  await click("#manage > summary");
   await see(".room-tools");
   await screen("design-manage-mobile");
   await size(1440, 970);
@@ -99,7 +100,7 @@ export async function checkDesign({
   await wait(
     "[...document.querySelectorAll('.hall-card img')].every(img=>img.naturalWidth>0)",
   );
-  await click("#manage > summary");
+  await click("#back-rooms");
   await run("window.scrollTo(0,0)");
   await screen("design-multi");
   await run("document.querySelector('.hall-link[href]').focus()");
@@ -114,9 +115,10 @@ export async function checkDesign({
       );
       await screen("design-multi-mobile");
     }
+    await click("#add-room");
     await click("#manage > summary");
     await fit();
-    await click("#manage > summary");
+    await click("#back-rooms");
   }
   await go("/postazione");
   await wait("!document.querySelector('#sound-config').hidden");

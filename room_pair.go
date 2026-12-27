@@ -103,7 +103,7 @@ func (h *Coordinator) requestView() *requestView {
 		ID: p.ID, Name: p.Other.Name, Icon: p.Other.Icon, Role: p.Role,
 		Digits: p.digits, State: state, Incoming: p.incoming, Expires: p.Until.UnixMilli(),
 		CanCancel:  !p.incoming && !p.committing && !p.cancelling,
-		CanAbandon: !p.incoming && p.committing && !p.Until.After(time.Now()),
+		CanAbandon: p.committing && !p.Until.After(time.Now()),
 	}
 }
 func (h *Coordinator) endPair(state string) {
@@ -482,8 +482,24 @@ func (app *App) pairAction(action, id, role, pin string, visible bool, self room
 		}
 		p.cancelling = true
 	case "abandon":
-		if p == nil || p.ID != id || p.incoming || !p.committing || now.Before(p.Until) {
+		if p == nil || p.ID != id || !p.committing || now.Before(p.Until) {
 			return stale
+		}
+		if p.incoming {
+			if h.cfg.Link.PairID != p.ID {
+				return stale
+			}
+			link := h.cfg.Link
+			h.cfg.Link = Link{}
+			if err := h.save(); err != nil {
+				h.cfg.Link = link
+				return err
+			}
+			h.problem = ""
+			h.endPair("cancelled")
+			h.notify()
+			h.changed()
+			return nil
 		}
 		pending := h.cfg.Committing
 		h.cfg.Committing = nil

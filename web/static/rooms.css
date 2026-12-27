@@ -308,6 +308,7 @@
   }
 }
 #manage {
+  margin-top: var(--gap);
   padding: 0;
 }
 #manage summary {
@@ -502,27 +503,23 @@
   overflow-wrap:anywhere;
 }
 .hall-card.quiet .hall-link {
-  min-height:128px;
+  min-height:clamp(192px,45cqi,248px);
   justify-content:center;
-  padding:22px;
-  background:linear-gradient(115deg,var(--base),var(--mid) 73%, color-mix(in srgb,var(--glow) 53%,var(--mid)));
 }
-.hall-card.quiet .hall-link::before,
+.hall-card.quiet .hall-link::before {opacity:.42}
 .hall-card.quiet :is(.hall-state,.hall-foot,.hall-event) {display:none}
 .hall-card.quiet .hall-portrait {
-  height:95%;
-  max-height:165px;
-  width:29%;
-  right:8%;
-  object-fit:contain;
-  object-position:center bottom;
+  height:82%;
+  width:40%;
+  right:4%;
 }
-.hall-card.quiet .hall-copy {margin:0;width:62%}
-.hall-card.quiet .hall-copy h2 {font:600 clamp(21px,6.6cqi,32px)/1.12 Georgia,serif;letter-spacing:-.03em}
-.hall-card.quiet .hall-title {font-size:13px;color:#fffbefbf}
-.hall-card.quiet .edit-portrait {top:9px;right:9px;width:33px;height:33px}
-.hall-card.quiet .edit-portrait .icon {width:15px}
+.hall-card.quiet .hall-copy {margin:0;width:54%}
+.hall-card.quiet .hall-copy h2 {font-size:clamp(25px,7.3cqi,46px)}
+.hall-card.quiet .hall-role {color:var(--trim);font-size:clamp(13px,3cqi,15px);font-weight:600;margin-top:9px}
 .hall-card.quiet .hall-title:empty {display:none}
+@container (max-width:380px) {
+  .hall-card.quiet .hall-portrait {right:0;height:74%;width:44%}
+}
 .room-preferences {
   display:flex;
   flex-wrap:wrap;
@@ -536,13 +533,13 @@
 .room-preferences .icon {color:var(--accent);flex:none}
 .room-preferences .switch-row:has(:disabled) {opacity:1}
 .room-preferences .switch-row:has(:disabled) .switch-track {opacity:.55}
-#back-rooms, #use-code, #pair-cancel {
+#back-rooms, #pair-cancel {
   background:transparent;
   border:none;
   color:var(--accent);
   padding-inline:4px;
 }
-#back-rooms:hover, #use-code:hover, #pair-cancel:hover {text-decoration:underline}
+#back-rooms:hover, #pair-cancel:hover {text-decoration:underline}
 #finder, #room-request {position:relative;container-type:inline-size}
 #finder {padding:clamp(16px,2.4vw,30px)}
 #scan-status,#linked-info {
@@ -632,7 +629,6 @@
 #send-invite {max-width:55%;min-height:44px}
 #send-invite span {overflow-wrap:anywhere}
 #send-invite .icon {flex:none}
-#use-code {margin-top:8px;font-size:13px}
 #scan-empty:not([hidden]) {display:inline-flex;margin:8px 14px 0 0;vertical-align:middle}
 #room-request {margin:0 0 var(--gap);border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 #pair-icon {width:60px;height:70px;object-fit:contain}

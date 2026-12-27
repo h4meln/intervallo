@@ -46,6 +46,7 @@ type Coordinator struct {
 	expires                            time.Time
 	views                              map[string]RoomView
 	requests                           map[string]*delivery
+	listeners                          map[string]chan struct{}
 	wake                               chan struct{}
 }
 type RoomView struct {
@@ -165,6 +166,10 @@ func (app *App) listenRooms() error {
 	h.cfg.Port = port
 	h.fingerprint = fmt.Sprintf("%x", sha256.Sum256(cert.Certificate[0]))
 	server := &http.Server{ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 65 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/room-wait" {
+			h.waitRoom(w, r)
+			return
+		}
 		if r.URL.Path == "/room-pair" {
 			app.receiveOffer(w, r)
 			return
@@ -300,6 +305,17 @@ func (app *App) pushRooms() {
 	defer tick.Stop()
 	var client *http.Client
 	var last Link
+	var cancelListener context.CancelFunc
+	stopListener := func() {
+		if cancelListener != nil {
+			cancelListener()
+			cancelListener = nil
+		}
+		if client != nil {
+			client.CloseIdleConnections()
+		}
+	}
+	defer stopListener()
 	var p Pulse
 	type completion struct {
 		link Link
@@ -326,13 +342,16 @@ func (app *App) pushRooms() {
 		h.Lock()
 		link := h.cfg.Link
 		h.Unlock()
-		if link.Address == "" {
-			continue
-		}
-		if client == nil || link != last {
-			client = roomClient(link)
+		if link != last {
+			stopListener()
 			last = link
 			p = Pulse{}
+			if link.Address != "" {
+				client = roomClient(link)
+			}
+		}
+		if link.Address == "" {
+			continue
 		}
 		p.Data = app.localView()
 		var c Command
@@ -348,7 +367,14 @@ func (app *App) pushRooms() {
 			}
 		}
 		h.Unlock()
-		p = Pulse{}
+		// If a reply was lost, acknowledge the same CommandID again on the
+		// next pulse. The room must never execute it a second time.
+		if err == nil || !same {
+			p = Pulse{}
+		}
+		if err == nil && same && link.Role == "control" && cancelListener == nil {
+			cancelListener = app.startCommandListener(link)
+		}
 		if err != nil || !same || c.CommandID == "" || link.Role != "control" {
 			continue
 		}
@@ -372,12 +398,13 @@ func (h *Coordinator) forward(ctx context.Context, c Command) (Snapshot, error) 
 	h.Lock()
 	id := c.RoomID
 	v := h.views[id]
-	if h.cfg.Peers[id].Role != "control" || time.Now().UnixMilli()-v.Last > 3500 || h.requests[id] != nil || c.Expires <= time.Now().UnixMilli() {
+	if ctx.Err() != nil || h.cfg.Peers[id].Role != "control" || time.Now().UnixMilli()-v.Last > 3500 || h.requests[id] != nil || c.Expires <= time.Now().UnixMilli() {
 		h.Unlock()
 		return Snapshot{}, errors.New("Sala non disponibile o comando in corso.")
 	}
 	d := &delivery{command: c, delivered: make(chan struct{}), result: make(chan Pulse, 1)}
 	h.requests[id] = d
+	h.signalRoom(id)
 	h.Unlock()
 	defer func() { h.Lock(); delete(h.requests, id); h.Unlock() }()
 	timer := time.NewTimer(time.Until(time.UnixMilli(c.Expires)))
@@ -425,10 +452,9 @@ func (app *App) roomAPI(w http.ResponseWriter, r *http.Request, local bool) {
 		app.discoveryAPI(w, r)
 		return
 	}
-	s := app.localView()
 	if r.Method == "GET" && r.URL.Path == "/api/rooms" {
+		s := app.localView()
 		h.Lock()
-		defer h.Unlock()
 		list := []RoomView{{s, time.Now().UnixMilli(), true, true}}
 		overrides := make(map[string]bool)
 		for id, peer := range h.cfg.Peers {
@@ -453,6 +479,7 @@ func (app *App) roomAPI(w http.ResponseWriter, r *http.Request, local bool) {
 			out["problem"] = h.problem
 			out["pin"] = h.fingerprint
 		}
+		h.Unlock()
 		answer(w, out)
 		return
 	}
@@ -466,7 +493,10 @@ func (app *App) roomAPI(w http.ResponseWriter, r *http.Request, local bool) {
 		c.Operator = r.RemoteAddr
 		var result Snapshot
 		var err error
-		if c.RoomID == s.RoomID {
+		app.Lock()
+		self := app.config.RoomID
+		app.Unlock()
+		if c.RoomID == self {
 			result, err = app.execute(r.Context(), c)
 		} else {
 			result, err = h.forward(r.Context(), c)
@@ -483,6 +513,7 @@ func (app *App) roomAPI(w http.ResponseWriter, r *http.Request, local bool) {
 		reject(w, 403, errors.New("Gestione disponibile sul PC di sala."))
 		return
 	}
+	s := app.localView()
 	if input.Action == "icon" && input.ID == s.RoomID {
 		if roomIconIndex(input.Icon) < 0 {
 			reject(w, 400, errors.New("Scegli un’immagine della sala."))
@@ -558,6 +589,7 @@ func (app *App) roomAPI(w http.ResponseWriter, r *http.Request, local bool) {
 		h.cfg.Link = l
 		h.notify()
 	case "unlink":
+		h.notify()
 		h.result = nil
 		if h.pair != nil && h.pair.incoming {
 			h.endPair("cancelled")
@@ -565,6 +597,14 @@ func (app *App) roomAPI(w http.ResponseWriter, r *http.Request, local bool) {
 		h.cfg.Link = Link{}
 		h.problem = ""
 	case "revoke":
+		h.signalRoom(input.ID)
+		if d := h.requests[input.ID]; d != nil {
+			d.sent = true
+			select {
+			case d.result <- Pulse{Error: "Associazione revocata. Controlla la sala prima di continuare."}:
+			default:
+			}
+		}
 		h.result = nil
 		delete(h.cfg.Peers, input.ID)
 		delete(h.views, input.ID)

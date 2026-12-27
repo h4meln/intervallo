@@ -170,6 +170,11 @@ func (app *App) playItem(phase string, i int, item Segment, position int) error 
 	app.state = State{Phase: phase, SegmentIndex: i, Position: position, Rehearsal: app.state.Rehearsal, Remaining: seconds, Once: item.once()}
 	if item.Advance == "manual" && !item.once() {
 		app.waitOnItem(item, false)
+		if phase == "lead" && item.Kind == "image" && i+1 == len(app.show().LeadIn) && app.firstStart() == 0 {
+			if film, e := app.resolve(app.show().Film); e == nil {
+				app.vlc.cueFilm(film)
+			}
+		}
 	} else {
 		app.deadline = time.Now().Add(time.Duration(seconds) * time.Second)
 	}
@@ -177,6 +182,9 @@ func (app *App) playItem(phase string, i int, item Segment, position int) error 
 }
 func (app *App) tickItem(status Playback) error {
 	st := &app.state
+	if st.Phase == "lead" && app.vlc != nil {
+		app.vlc.primeFrame()
+	}
 	item := app.show().item(st.Phase == "lead", st.SegmentIndex)
 	if st.Manual {
 		st.Minimum = max(0, item.MinWait-app.elapsed())

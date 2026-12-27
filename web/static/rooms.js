@@ -181,7 +181,6 @@ function renderAccess(rooms, self) {
 let refreshRooms;
 boot(async (data, access) => {
   const sounds = $("#sounds"),
-    manage = $("#manage"),
     list = $("#rooms");
   if (!access.local && location.protocol !== "https:") {
     $(".room-preferences").hidden = true;
@@ -252,7 +251,6 @@ boot(async (data, access) => {
               ? " · " + (rooms.length - online) + " offline"
               : ""),
       );
-      manage.hidden = !result.manage;
       if (result.manage) finder?.refresh();
       if (result.manage) {
         renderAccess(rooms, result.self);
