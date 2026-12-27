@@ -1,6 +1,47 @@
 {{define "station"}}
 <div class="page-head"><div><p class="eyebrow">Impostazioni</p><h1>Postazione e rete</h1><p>Collega il telecomando e configura lo schermo e l’audio della sala.</p></div></div>
 <div class="station-grid"><section class="panel station-pair"><div class="setting-title"><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#network"></use></svg></span><h2>Collega un dispositivo</h2></div><div id="connection"></div></section>
+<section class="panel station-service" id="background-server" hidden><div class="setting-title"><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#server"></use></svg></span><h2>Server della sala</h2></div><p>La regia resta disponibile quando chiudi la finestra. Per terminare la sessione per tutti i dispositivi, chiudi il server.</p><button class="button danger-quiet" type="button" id="exit-server"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#power"></use></svg>Spegni</button></section>
+<section class="panel" id="sound-config" hidden><div class="setting-title"><span class="tile-icon"><svg class="icon"><use href="/static/icons.svg#volume"></use></svg></span><h2>Audio della sala</h2></div><label>Uscita audio<select id="output"></select></label><div class="audio-level"><div id="reference" class="time-fields"></div><small>Regola il volume di Intervallo. Il volume di Windows resta invariato.</small></div><div class="setting-title courtesy-title"><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg></span><h2>Schermo di cortesia</h2></div><div id="courtesy-preview" aria-hidden="true"><span></span></div><label>Messaggio in sala<input id="courtesy" maxlength="160" required></label><label class="switch-row"><span>Mostra il cartello in caso di errore</span><input type="checkbox" id="on-fail" role="switch"><span class="switch-track" aria-hidden="true"></span></label><small>Se disattivato, lo schermo diventa nero.</small><div class="hotkeys"><span><kbd>F8</kbd>Pausa</span><span><kbd>F9</kbd>Riprendi</span><span><kbd>F10</kbd>Oscura</span></div><div class="actions"><button id="tone" class="button"><svg class="icon"><use href="/static/icons.svg#volume"></use></svg>Prova audio</button><button id="save-sound" class="button primary"><svg class="icon"><use href="/static/icons.svg#save"></use></svg>Salva</button></div></section>
 <section class="panel station-display"><div class="setting-title"><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#display"></use></svg></span><h2>Uscita di proiezione</h2></div><label>Schermo di Windows<select id="screens"></select></label><button class="button" id="save-screen"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#save"></use></svg>Salva schermo</button>
-<div class="engine-check"><h3>Motore di riproduzione</h3><p id="engine" role="status">Rilevamento di VLC…</p><div class="actions"><a href="https://www.videolan.org/vlc/download-windows.html" target="_blank" rel="noopener noreferrer" id="get-vlc" hidden>Scarica VLC per Windows</a><button type="button" class="button subtle" id="verify-engine"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#reset"></use></svg>Verifica motore</button></div></div></section>
-<section class="panel" id="sound-config" hidden><div class="setting-title"><span class="tile-icon"><svg class="icon"><use href="/static/icons.svg#volume"></use></svg></span><h2>Audio della sala</h2></div><label>Uscita audio<select id="output"></select></label><div class="audio-level"><div id="reference" class="time-fields"></div><small>Regola il volume di Intervallo. Il volume di Windows resta invariato.</small></div><div class="setting-title courtesy-title"><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"></use></svg></span><h2>Schermo di cortesia</h2></div><div id="courtesy-preview" aria-hidden="true"><span></span></div><label>Messaggio in sala<input id="courtesy" maxlength="160" required></label><label class="switch-row"><span>Mostra il cartello in caso di errore</span><input type="checkbox" id="on-fail" role="switch"><span class="switch-track" aria-hidden="true"></span></label><small>Se disattivato, lo schermo diventa nero.</small><div class="hotkeys"><span><kbd>F8</kbd>Pausa</span><span><kbd>F9</kbd>Riprendi</span><span><kbd>F10</kbd>Oscura</span></div><div class="actions"><button id="tone" class="button"><svg class="icon"><use href="/static/icons.svg#volume"></use></svg>Prova audio</button><button id="save-sound" class="button primary"><svg class="icon"><use href="/static/icons.svg#save"></use></svg>Salva</button></div></section><section class="panel station-service" id="background-server" hidden><div class="setting-title"><span class="tile-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#server"></use></svg></span><h2>Server della sala</h2></div><p>La regia resta disponibile quando chiudi la finestra. Per terminare la sessione per tutti i dispositivi, chiudi il server.</p><button class="button danger-quiet" type="button" id="exit-server"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#power"></use></svg>Spegni</button></section></div>{{end}}
+
+  <section class="engine-check" aria-labelledby="engine-title">
+    <h3 id="engine-title">Motore di riproduzione</h3>
+    <div class="station-status" data-status="loading" id="engine-card">
+      <span class="status-art" aria-hidden="true">
+        <svg viewBox="0 0 46 46" width="38" height="38">
+          <path fill="#d35312" d="M3 35 23 30 43 35 43 39 23 44 3 39Z"/>
+          <path fill="#ff8b21" d="M3 35 23 30 43 35 23 40Z"/>
+          <path fill="#f97316" d="M10 34 21 4Q23 1 25 4L36 34Q23 39 10 34Z"/>
+          <path fill="#fffaf0" d="M19 9Q23 11 27 9L29 14Q23 17 17 14ZM15 20Q23 23 31 20L33 26Q23 30 13 26Z"/>
+          <path fill="#833206" opacity=".17" d="M23 3 25 4 36 34Q31 36 27 36Z"/>
+        </svg>
+      </span>
+      <div id="engine" role="status" aria-live="polite">
+        <strong id="engine-state">Rilevamento di VLC…</strong>
+        <span id="engine-detail"></span>
+      </div>
+    </div>
+    <div class="station-actions">
+      <button type="button" class="button" id="verify-engine"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#test"></use></svg>Verifica motore</button>
+      <a href="{{.VLCURL}}" target="_blank" rel="noopener noreferrer" id="get-vlc" data-link="download-vlc" hidden>Scarica VLC per Windows<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#arrow"></use></svg></a>
+    </div>
+  </section>
+  <section id="aggiornamenti" tabindex="-1" aria-labelledby="update-heading" hidden>
+    <h3 id="update-heading">Aggiornamenti</h3>
+    <div class="station-status" data-status="loading" id="update-card">
+      <span class="status-art" aria-hidden="true"><svg class="icon"><use href="/static/icons.svg#update"></use></svg></span>
+      <div role="status" aria-live="polite">
+        <strong>Intervallo {{.Version}}</strong>
+        <span id="update-note">Controllo su GitHub…</span>
+      </div>
+    </div>
+    <div class="station-actions">
+      <a id="download-update" data-link="intervallo-download" target="_blank" rel="noopener noreferrer" class="button primary" hidden><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#download"></use></svg>Scarica per Windows</a>
+      <button type="button" class="button" id="check-updates" disabled><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#reset"></use></svg>Verifica aggiornamenti</button>
+      <a id="release-notes" data-link="intervallo-release" target="_blank" rel="noopener noreferrer" hidden>Novità su GitHub<svg class="icon" aria-hidden="true"><use href="/static/icons.svg#arrow"></use></svg></a>
+    </div>
+    <p id="update-info">Controllo automatico ogni 12 ore con la regia aperta.</p>
+  </section>
+</section>
+</div>{{end}}

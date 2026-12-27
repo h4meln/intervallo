@@ -86,7 +86,7 @@ const app = spawn(appPath, [], {
   env: {
     ...process.env,
     APPDATA: testDir,
-    INTERVALLO_NO_BROWSER: process.env.STUDIO_TEST_DESIGN || process.env.STUDIO_TEST_COLLECTION ? "1" : "",
+    INTERVALLO_NO_BROWSER: process.env.STUDIO_TEST_DESIGN || process.env.STUDIO_TEST_COLLECTION || process.env.STUDIO_TEST_STATION ? "1" : "",
     INTERVALLO_NO_AUTOLAUNCH: "",
   },
   windowsHide: false,
@@ -259,7 +259,15 @@ try {
     assert.equal(chosen.status, 0, chosen.stderr + chosen.stdout.slice(-2000));
     await wait("!document.querySelector('#dialog').open");
   }
-  if (process.env.STUDIO_TEST_COLLECTION) {
+  if (process.env.STUDIO_TEST_STATION) {
+    const {checkStation} = await import("./station.mjs");
+    const viewport = (width, height) =>
+      cmd("browsingContext.setViewport", {context, viewport: {width, height}});
+    const preload = (fn) => cmd("script.addPreloadScript", {functionDeclaration: fn.toString()});
+    await checkStation({go, run, wait, click, pause, screen, viewport, preload});
+    assert.deepEqual(errors, []);
+    console.log("Postazione, verifica VLC e aggiornamenti verificati.");
+  } else if (process.env.STUDIO_TEST_COLLECTION) {
     const {checkCollection} = await import("./collection.mjs");
     const viewport = (width, height) =>
       cmd("browsingContext.setViewport", {context, viewport: {width, height}});

@@ -36,17 +36,20 @@ def block(name, value=b"", kind=1, children=()):
         data = pad(data) + child
     return struct.pack("<H", len(data)) + data[2:]
 
+product_version = (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf-8").strip()
+major, minor, patch = (int(part) for part in product_version.split("."))
+ms, ls = major << 16 | minor, patch << 16
 metadata = {"FileDescription":"Intervallo · Regia di proiezione", "ProductName":"Intervallo",
-            "FileVersion":"0.13.0", "ProductVersion":"0.13.0", "OriginalFilename":"Intervallo.exe"}
+            "FileVersion":product_version, "ProductVersion":product_version, "OriginalFilename":"Intervallo.exe"}
 table = block("041004B0", children=[block(k, utf16(v)) for k,v in metadata.items()])
-fixed = struct.pack("<13I", 0xFEEF04BD,0x10000,13,0,13,0,0x3f,0,0x40004,1,0,0,0)
+fixed = struct.pack("<13I", 0xFEEF04BD,0x10000,ms,ls,ms,ls,0x3f,0,0x40004,1,0,0,0)
 version = block("VS_VERSION_INFO",fixed,0,[block("StringFileInfo",children=[table]),
                 block("VarFileInfo",children=[block("Translation",struct.pack("<HH",0x410,1200),0)])])
-manifest=b'''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+manifest=f'''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-<assemblyIdentity name="Intervallo" version="0.13.0.0" processorArchitecture="amd64" type="win32"/>
+<assemblyIdentity name="Intervallo" version="{product_version}.0" processorArchitecture="amd64" type="win32"/>
 <dependency><dependentAssembly><assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/></dependentAssembly></dependency>
-<trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security></trustInfo></assembly>'''
+<trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security></trustInfo></assembly>'''.encode('utf-8')
 kernel=ctypes.WinDLL("kernel32",use_last_error=True)
 kernel.BeginUpdateResourceW.argtypes=[wintypes.LPCWSTR,wintypes.BOOL]
 kernel.BeginUpdateResourceW.restype=wintypes.HANDLE

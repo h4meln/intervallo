@@ -1187,14 +1187,6 @@ dialog::backdrop {
   background: #e9c19a;
 }
 
-.engine-check {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-}
-.engine-check p {
-  margin: 5px 0 10px;
-}
 .panel details {
   padding: 9px 0;
   border-top: 1px solid var(--line);
@@ -1240,3 +1232,42 @@ dialog::backdrop {
   border-radius: 9px;
   margin: 12px 0;
 }
+
+/* Avviso locale di una nuova versione */
+#update-toast {
+  position: fixed;
+  z-index: 20;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  width: min(358px, calc(100vw - 32px));
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px;
+  border-radius: 15px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 48px #10181826;
+}
+#update-toast a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: inherit;
+  font-size: 14px;
+  flex: 1;
+  text-decoration: none;
+}
+#update-toast small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+#update-toast small .icon {
+  width: 15px;
+}
+#update-toast button { flex: none; }

@@ -226,18 +226,6 @@
 .station-service {
   background: var(--rail);
 }
-#engine.ready {
-  color: var(--ink);
-}
-#engine.ready::before {
-  content: "";
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 7px;
-  border-radius: 50%;
-  background: #558265;
-}
 .danger-quiet {
   color: var(--accent);
   border-color: var(--line);

@@ -70,9 +70,9 @@ func (app *App) serveStudio(w http.ResponseWriter, r *http.Request) bool {
 	app.Lock()
 	page := struct {
 		route
-		RoomIcon, RoomName string
-		Icons              []roomIcon
-	}{info, app.config.Appearance.RoomIcon, app.config.Appearance.Room, roomIcons}
+		RoomIcon, RoomName, Version, VLCURL string
+		Icons                               []roomIcon
+	}{info, app.config.Appearance.RoomIcon, app.config.Appearance.Room, appVersion, vlcURL, roomIcons}
 	app.Unlock()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = templates.ExecuteTemplate(w, "top", page)

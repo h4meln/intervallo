@@ -274,6 +274,11 @@ async function connect(render) {
     enhanceSelects();
     const ready = () => window.chrome?.webview?.postMessage("regia-pronta");
     ready();
+    if (access.local) {
+      import("./updates.js")
+        .then(({ monitorUpdates }) => monitorUpdates(api, icon))
+        .catch(() => {});
+    }
     window.addEventListener("pageshow", (event) => {
       if (event.persisted) ready();
     });

@@ -2,7 +2,7 @@
 
 Regia di proiezione per Windows x64. Il computer di sala riproduce il film con LibVLC e ospita le pagine usate dagli operatori sulla rete locale.
 
-**Versione 0.13.0** · Installa la stessa versione su tutti i PC di sala prima di usare le regole per singolo elemento. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
+**Versione 0.13.1** · Installa la stessa versione su tutti i PC di sala prima di usare le regole per singolo elemento. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
 
 ## Prima prova
 
@@ -12,6 +12,14 @@ Regia di proiezione per Windows x64. Il computer di sala riproduce il film con L
 4. Per usare il telefono, inquadra il QR di **Collegamento remoto** nella panoramica del PC di sala e inserisci il PIN al primo accesso. Su un secondo PC puoi aprire l’indirizzo indicato in **Postazione**. Se Windows chiede l’accesso alla rete, consenti la rete privata della sala.
 
 Sul PC di proiezione si apre una finestra di Intervallo con un proprio profilo WebView2. Se la finestra non riesce a caricare la regia, puoi riprovare o aprire l’indirizzo nel browser. Il server resta nell’area di notifica di Windows anche dopo la chiusura della finestra o del pannello dettagli. Un secondo avvio riapre la stessa regia. A proiezione ferma scegli **Postazione → Spegni** sul PC host. Puoi anche fare clic destro sull’icona accanto all’orologio e scegliere **Esci da Intervallo…**.
+
+## Postazione e aggiornamenti
+
+Sul PC di proiezione apri **Postazione → Uscita di proiezione** per scegliere lo schermo e controllare LibVLC. **Verifica motore** apre il filmato di prova e ne legge la durata. Se il motore manca, la scheda mostra il problema e il collegamento per scaricare VLC.
+
+**Verifica aggiornamenti** confronta la versione installata con l’ultima [release stabile su GitHub](https://github.com/h4meln/intervallo/releases/latest). La regia esegue il controllo all’apertura sul PC di sala e ogni 12 ore mentre la pagina è visibile. Il server condivide il risultato tra le schede e riprova dopo 15 minuti in caso di errore. La richiesta comunica la versione di Intervallo a GitHub e non contiene il PIN, i percorsi o i dati delle proiezioni.
+
+Un avviso porta alla sezione **Aggiornamenti**. Durante la proiezione o il recupero gli avvisi restano sospesi. Per aggiornare, scegli **Scarica per Windows**. A proiezione ferma usa **Server della sala → Spegni** e avvia il nuovo eseguibile. L’installazione resta manuale e le funzioni di sala sono disponibili anche senza Internet.
 
 ## Preparare uno spettacolo
 

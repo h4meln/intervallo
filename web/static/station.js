@@ -10,28 +10,44 @@ import {
 } from "./core.js";
 import { stepper } from "./controls.js";
 boot(async (data, access) => {
+  const verify = $("#verify-engine");
   async function engine(probe = false) {
     const status = $("#engine");
-    status.classList.remove("ready");
-    status.textContent = probe
-      ? "Apertura del video di prova con LibVLC…"
-      : "Rilevamento di VLC…";
+    const show = (state, title, detail) => {
+      $("#engine-card").dataset.status = state;
+      $("#engine-state").textContent = title;
+      $("#engine-detail").textContent = detail;
+    };
+    verify.disabled = true;
+    $("#get-vlc").hidden = true;
     status.setAttribute("aria-busy", "true");
+    show("loading", probe ? "Prova in corso…" : "Rilevamento di VLC…",
+      probe ? "Apertura del video dimostrativo" : "Verifica dell’installazione");
     try {
       const result = await api("studio/engine" + (probe ? "?probe=1" : ""));
-      const time = new Date().toLocaleTimeString("it-IT");
-      status.textContent = result.ready
-        ? (probe ? "Video di prova letto alle " + time + " · " : "Pronto · ") +
-          result.detail
-        : result.detail;
-      $("#get-vlc").hidden = result.ready;
-      status.classList.toggle("ready", result.ready);
+      if (result.ready) {
+        const time = new Date().toLocaleTimeString("it-IT");
+        show("ready", probe ? "Video di prova letto alle " + time : "Pronto", result.detail);
+      } else {
+        show("error", "Motore non disponibile", result.detail);
+        $("#get-vlc").hidden = false;
+      }
+    } catch (error) {
+      show("error", "Verifica non riuscita", error.message);
     } finally {
       status.removeAttribute("aria-busy");
+      verify.disabled = false;
     }
   }
-  $("#verify-engine").onclick = (e) =>
-    action(e.currentTarget, () => engine(true));
+  verify.onclick = () => engine(true);
+  if (access.local) $("#aggiornamenti").hidden = false;
+  for (const link of document.querySelectorAll("[data-link]")) {
+    link.onclick = (event) => {
+      if (!window.chrome?.webview?.postMessage) return;
+      event.preventDefault();
+      window.chrome.webview.postMessage(link.dataset.link);
+    };
+  }
 
   const box = $("#connection");
   if (access.local) {
@@ -252,5 +268,5 @@ boot(async (data, access) => {
       await api("studio/display", { ID: $("#screens").value });
       notice("Uscita di proiezione salvata.");
     });
-  await engine();
+  engine();
 });

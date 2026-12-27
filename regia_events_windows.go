@@ -121,8 +121,16 @@ func (a *regiaSession) message(args *shellObject) {
 	}
 	path := a.localPath(readCOMString(args, 3)) // WebMessageReceivedEventArgs.get_Source
 	page, ok := routes[path]
-	if ok && path == a.localPath(a.window.target) && readCOMString(args, 5) == "regia-pronta" {
+	if !ok || path != a.localPath(a.window.target) {
+		return
+	}
+	message := readCOMString(args, 5)
+	if message == "regia-pronta" {
 		a.ready(page.Title)
+	} else if path == "/postazione" {
+		if link := a.window.host.app.updates.externalLink(message); link != "" {
+			openBrowser(link)
+		}
 	}
 }
 func (a *regiaSession) processFailed(args *shellObject) {

@@ -70,6 +70,7 @@ type State struct {
 }
 type App struct {
 	runtimeState
+	updates          updateChecker
 	hub              *Coordinator
 	port             int
 	covers           coverCache
@@ -282,6 +283,10 @@ func (app *App) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+	}
+	if r.Method == "POST" && r.URL.Path == "/api/updates" {
+		app.updatesAPI(w, r, local)
+		return
 	}
 	if r.Method == "POST" && r.URL.Path == "/api/link-file" {
 		app.linkFile(w, r, local)
