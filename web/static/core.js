@@ -265,7 +265,7 @@ async function connect(render) {
         e.preventDefault();
         try {
           const { live: s } = await api("status");
-          if (s.Protected) await api("control", commandFor(s, cmd));
+          if (s.Protected && !s.Finishing) await api("control", commandFor(s, cmd));
         } catch (e) {
           notice(e.message, true);
         }

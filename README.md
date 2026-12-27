@@ -2,7 +2,7 @@
 
 Regia di proiezione per Windows x64. Il computer di sala riproduce il film con LibVLC e ospita le pagine usate dagli operatori sulla rete locale.
 
-**Versione 0.15.1** · Installa la stessa versione su tutti i PC di sala per usare la ricerca in rete. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
+**Versione 0.15.2** · Installa la stessa versione su tutti i PC di sala per usare la ricerca in rete. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
 
 Nella preparazione, **Dopo il film** raccoglie i video e i cartelli da mostrare alla fine della proiezione. Puoi riordinarli e scegliere il passaggio a tempo o su comando per ciascuno. Con una pausa attiva, la sezione si trova sotto la barra **Seconda parte del film**. Senza pausa si trova sotto **Film intero**. Lo stop volontario chiude lo spettacolo senza avviare i contenuti finali. I progetti esistenti mantengono la scaletta già salvata.
 
@@ -56,6 +56,8 @@ In **Prima del film** e nella **Scaletta della pausa** usa **Aggiungi contenuto*
 Le scalette precedenti conservano la regola di ripresa sull’ultimo elemento. Gli altri contenuti rimangono a tempo finché non cambi la modalità.
 
 Nel **Telecomando** trovi pausa, continua, salti di dieci secondi, muto e volume. I salti brevi nella prima parte si fermano al limite dello stacco. In **Controlli avanzati** puoi scegliere un tempo preciso, decidere se mantenere l’intervallo oltre lo stacco, oscurare la sala o terminare la proiezione.
+
+Dopo **Termina proiezione** il telecomando indica **Chiusura in corso…** finché il lettore si chiude e la regia salva la fine della sessione. Attendi che torni disponibile **Avvia**. Se appare **Verifica collegamento…**, i comandi restano sospesi finché la sala risponde con lo stato aggiornato.
 
 **Oscura** (F10) mostra sempre uno schermo nero. In **Postazione → Schermo di cortesia**, lascia vuoto **Messaggio in sala** per mantenere il nero anche in caso di errore. È l’impostazione predefinita. Se salvi un testo, nel telecomando compare **Mostra messaggio**. La scritta appare bianca e centrata sul nero. Puoi attivarla anche in caso di errore con l’apposito interruttore.
 

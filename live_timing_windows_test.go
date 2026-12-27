@@ -66,10 +66,6 @@ func TestEarlyBreakTiming(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Log("full", full, "inspection", inspection.Round(time.Millisecond), "total to first slate", time.Since(start).Round(time.Millisecond))
-		if full || i != 2 {
-			a.finish("idle")
-			continue
-		}
 		send := func(c Command) Snapshot {
 			t.Helper()
 			s, err := a.execute(context.Background(), c)
@@ -81,7 +77,28 @@ func TestEarlyBreakTiming(t *testing.T) {
 		command := func(s Snapshot, name string) Command {
 			return Command{Command: name, CommandID: token(16), RoomID: s.RoomID, ProjectID: p.ID, Revision: s.Revision, SessionID: s.SessionID, Version: s.Version, Phase: s.State.Phase, SegmentIndex: &s.State.SegmentIndex, Expires: time.Now().Add(15 * time.Second).UnixMilli()}
 		}
+		stop := func(s Snapshot) {
+			t.Helper()
+			started := time.Now()
+			closed := send(command(s, "stop"))
+			t.Log("stop", s.State.Phase, "paused", s.State.Paused, time.Since(started).Round(time.Millisecond))
+			if closed.Protected || closed.Finishing || closed.SessionID != "" || a.vlc != nil {
+				t.Fatal("stop did not release the session")
+			}
+		}
+		if full {
+			stop(a.snapshot())
+			continue
+		}
 		movie := send(command(a.snapshot(), "next"))
+		if i == 0 {
+			paused := send(command(movie, "pause"))
+			if !paused.State.Paused {
+				t.Fatal("expected paused film")
+			}
+			stop(paused)
+			continue
+		}
 		slate := send(command(movie, "break"))
 		if !slate.Early || slate.State.Phase != "segment" {
 			t.Fatal(slate.State)
@@ -97,7 +114,7 @@ func TestEarlyBreakTiming(t *testing.T) {
 		for until := time.Now().Add(9 * time.Second); a.state.SegmentIndex == 0 && time.Now().Before(until); {
 			time.Sleep(100 * time.Millisecond)
 			before := a.state
-			if err = a.tick(); err != nil {
+			if err = tickPlayerForTest(a); err != nil {
 				t.Fatal(err)
 			}
 			if a.state.SegmentIndex != before.SegmentIndex {
@@ -113,6 +130,6 @@ func TestEarlyBreakTiming(t *testing.T) {
 		if end.State.Phase != "holding" {
 			t.Fatal("fresh skip rejected", end.State)
 		}
-		a.finish("idle")
+		stop(end)
 	}
 }

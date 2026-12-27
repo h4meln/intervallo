@@ -7,6 +7,14 @@ import (
 	"time"
 )
 
+// The player loop holds the app lock across each tick. A tick that ends
+// the show temporarily releases it during player teardown.
+func tickPlayerForTest(app *App) error {
+	app.Lock()
+	defer app.Unlock()
+	return app.tick()
+}
+
 // Use real LibVLC and two child video surfaces, keeping the parent hidden.
 func TestManualSlateToFilm(t *testing.T) {
 	if os.Getenv("INTERVALLO_TEST_SLATE") == "" {
@@ -33,7 +41,7 @@ func TestManualSlateToFilm(t *testing.T) {
 		next := v.players[1-v.active]
 		for i := 0; i < hold; i += 250 {
 			time.Sleep(250 * time.Millisecond)
-			if err = app.tick(); err != nil {
+			if err = tickPlayerForTest(app); err != nil {
 				app.closePlayer()
 				t.Fatal(err)
 			}
@@ -103,7 +111,7 @@ func TestAfterFilmPlayback(t *testing.T) {
 				if err = app.enter("first", p.Film, 0, 0); err != nil {
 					t.Fatal(err)
 				}
-				if err = app.control("stop"); err != nil || app.state.Phase != "idle" || app.vlc != nil {
+				if _, err = app.execute(context.Background(), Command{Command: "stop"}); err != nil || app.state.Phase != "idle" || app.vlc != nil {
 					t.Fatal("stop started the closing credits", err)
 				}
 				return
@@ -120,7 +128,7 @@ func TestAfterFilmPlayback(t *testing.T) {
 					if app.vlc == nil {
 						break
 					}
-					if err = app.tick(); err != nil {
+					if err = tickPlayerForTest(app); err != nil {
 						t.Fatal(err)
 					}
 					time.Sleep(90 * time.Millisecond)
@@ -129,14 +137,14 @@ func TestAfterFilmPlayback(t *testing.T) {
 			}
 			wait("outro", 0)
 			app.changed()
-			if err = app.control("next"); err == nil || app.state.Phase != "outro" {
+			if _, err = app.execute(context.Background(), Command{Command: "next"}); err == nil || app.state.Phase != "outro" {
 				t.Fatal("minimum wait skipped")
 			}
 			saved := *app.active
 			if !saved.valid() || saved.State.Phase != "outro" {
 				t.Fatal("invalid outro checkpoint")
 			}
-			if err = app.control("black"); err != nil {
+			if _, err = app.execute(context.Background(), Command{Command: "black"}); err != nil {
 				t.Fatal(err)
 			}
 			res, err := app.execute(context.Background(), Command{Command: "return", Phase: "outro"})
@@ -144,7 +152,7 @@ func TestAfterFilmPlayback(t *testing.T) {
 				t.Fatal("blackout replayed the movie", err, res.State)
 			}
 			time.Sleep(1150 * time.Millisecond)
-			if err = app.tick(); err != nil {
+			if err = tickPlayerForTest(app); err != nil {
 				t.Fatal(err)
 			}
 			c := Command{Command: "next", CommandID: token(16), Phase: "outro", Version: app.version}
@@ -157,7 +165,7 @@ func TestAfterFilmPlayback(t *testing.T) {
 			}
 			wait("outro", 2)
 			if phase == "first" {
-				if err = app.control("next"); err != nil {
+				if _, err = app.execute(context.Background(), Command{Command: "next"}); err != nil {
 					t.Fatal(err)
 				}
 			}

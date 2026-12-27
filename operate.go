@@ -34,6 +34,7 @@ type Snapshot struct {
 	PositionMS, DurationMS, ResumeMS, Elapsed, UntilCut int
 	End, Mask, Warning, Probe, AudioName                string
 	Early, Full, Protected, AfterFilm                   bool
+	Finishing                                           bool `json:",omitempty"`
 	Sound                                               SoundSettings
 	Project                                             Project    `json:"project"`
 	State                                               State      `json:"state"`
@@ -47,6 +48,10 @@ func (app *App) snapshot() Snapshot {
 	s := Snapshot{RoomID: app.config.RoomID, Version: app.version, Sequence: app.sequence, Timestamp: time.Now().UnixMilli(), Project: p, State: st, Appearance: app.config.Appearance, Revision: revision(p), PositionMS: app.positionMS, ResumeMS: app.resumeMS, DurationMS: app.duration, Mask: app.mask, Protected: app.vlc != nil, Full: app.full, Early: app.early, Sound: app.config.Output, Probe: app.lastProbe}
 	s.ReturnMS = app.positionMS
 	s.AfterFilm = app.afterFilm()
+	if app.finalizing && app.active != nil {
+		s.Finishing = true
+		s.Protected = true
+	}
 	if !app.running() {
 		s.Interrupted = app.pending
 	}
@@ -230,7 +235,10 @@ func (app *App) execute(ctx context.Context, c Command) (s Snapshot, err error) 
 			}
 		}
 	}()
-	if app.finalizing || app.stopping() {
+	if app.finalizing {
+		return s, errors.New("Chiusura della sessione in corso.")
+	}
+	if app.stopping() {
 		return s, errors.New("Regia in chiusura.")
 	}
 	if c.CommandID != "" {

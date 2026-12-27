@@ -36,13 +36,17 @@ function dockMenu() {
       : $(".topbar");
   if (menu.parentElement !== parent) parent.prepend(menu);
 }
+const freshnessLimit = 4000;
+let readController, timer;
 let offline = false,
+  checking = false,
+  ending = false,
   connectionReported = false,
   readOnly = false,
   last = 0,
   request = 0;
 function connection(lost = false, details) {
-  if (lost && !connectionReported && details !== false) {
+  if (lost && !connectionReported) {
     connectionReported = true;
     toast(details || "Collegamento interrotto. Comandi sospesi.", {
       key:"connection", type:"error", timeout:0, glyph:"unlink",
@@ -53,27 +57,46 @@ function connection(lost = false, details) {
     dismissToast("connection");
   }
   offline = lost;
-  $("#room-strip").classList.toggle("lost", lost);
-  $("#freshness").textContent =
-    (lost
-      ? "Comandi sospesi · "
-      : readOnly
-        ? "Sola lettura · "
-        : "Collegata · ") +
-    (last ? new Date(last).toLocaleTimeString("it-IT") : "In attesa");
+  checking = false;
+  renderConnection();
+}
+function suspended() {
+  return busy || offline || readOnly || checking || latest?.live.Finishing || document.hidden;
+}
+function renderConnection() {
+  const strip = $("#room-strip");
+  const closing = ending || latest?.live.Finishing;
+  strip.classList.toggle("lost", offline);
+  strip.classList.toggle("updating", !!(closing || checking));
+  const when = last ? new Date(last).toLocaleTimeString("it-IT") : "In attesa";
+  $("#freshness").textContent = offline ? "Comandi sospesi · " + when
+    : closing ? "Chiusura in corso…"
+    : checking ? "Verifica collegamento…"
+    : (readOnly ? "Sola lettura · " : "Collegata · ") + when;
   for (const b of all("[data-command],#sound-bar input"))
     b.disabled =
-      busy ||
-      offline ||
-      readOnly ||
+      suspended() ||
       (["next", "resume"].includes(b.dataset.command) &&
         (latest?.state.Minimum > 0 || latest?.state.Once));
 }
 function fromSnapshot(live) {
   return {...live,live,revision:live.Revision,interrupted:live.Interrupted};
 }
+// Only status reads may be superseded. Never abort or retry a control POST.
+function cancelRead() {
+  clearTimeout(timer);
+  request++;
+  readController?.abort();
+  readController = null;
+}
 async function refresh(follow = false) {
-  const n = ++request;
+  cancelRead();
+  if (document.hidden) return;
+  const n = request;
+  const controller = readController = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), room || checking ? 3600 : 10000);
+  const version = latest?.live.Version;
+  const started = performance.now();
   const headers = follow ? {
     "X-Intervallo-Version": String(latest.live.Version),
     "X-Intervallo-Room": latest.live.RoomID,
@@ -83,7 +106,7 @@ async function refresh(follow = false) {
     if (room) {
       const r = await api("rooms", undefined, {
         headers,
-        signal: AbortSignal.timeout(3600),
+        signal: controller.signal,
       });
       if (n !== request) return;
       alerts?.render(r);
@@ -107,7 +130,7 @@ async function refresh(follow = false) {
         return;
       }
       data = fromSnapshot(v.Data);
-    } else data = await api("status", undefined, {headers});
+    } else data = await api("status", undefined, {headers, signal:controller.signal});
     if (n !== request) return;
 
     last = Date.now();
@@ -115,8 +138,16 @@ async function refresh(follow = false) {
     connection();
   } catch (e) {
     if (n === request) {
-      connection(true, e.message);
+      connection(true, controller.signal.aborted ? undefined : e.message);
       if (room) alerts?.lost();
+    }
+  } finally {
+    clearTimeout(timeout);
+    if (readController === controller) {
+      readController = null;
+      const updated = latest?.live.Version !== version;
+      const delay = !offline && (updated || (follow && performance.now()-started > 40)) ? 15 : 800;
+      timer = setTimeout(() => refresh(!!latest?.live.Protected && !!latest.live.Version && !offline), delay);
     }
   }
 }
@@ -234,7 +265,7 @@ function controlButton(host, command, label, style, p, s) {
   b.disabled = busy;
   b.dataset.command = command;
   b.onclick = async () => {
-    if (busy || offline || readOnly) return;
+    if (suspended()) return;
     const l = latest.live,
       saved = latest.interrupted;
     const title = l.appearance.Room + " · " + (saved?.Project.Name || p.Name);
@@ -384,8 +415,10 @@ function controlButton(host, command, label, style, p, s) {
     }
     if (cmd === "volume") extra.Volume = Number($("#live-volume").value);
 
+    const terminates = command === "stop" ||
+      (command === "next" && s.Phase === "outro" && s.SegmentIndex === p.LeadOut?.length - 1);
     if (
-      (command === "stop" || (command === "next" && s.Phase === "outro" && s.SegmentIndex === p.LeadOut?.length - 1)) &&
+      terminates &&
       !(await confirmAction(
         s.Rehearsal ? "Terminare la prova?" : "Terminare la proiezione?",
         l.appearance.Room +
@@ -399,8 +432,8 @@ function controlButton(host, command, label, style, p, s) {
     )
       return;
     if (
-      offline ||
-      Date.now() - last > 4000 ||
+      suspended() ||
+      Date.now() - last > freshnessLimit ||
       latest.live.Version !== l.Version
     ) {
       notice(
@@ -410,7 +443,8 @@ function controlButton(host, command, label, style, p, s) {
       return;
     }
     busy = true;
-    connection();
+    ending = terminates;
+    renderConnection();
     notice("");
     const preparing = ["start", "recover", "restart", "point", "test", "full"].includes(cmd);
     const loading = setTimeout(() => {
@@ -445,8 +479,8 @@ function controlButton(host, command, label, style, p, s) {
       b.removeAttribute("aria-busy");
       $("#room-strip").removeAttribute("aria-busy");
       $("#room-strip").classList.remove("preparing");
-      busy = false;
-      connection(offline);
+      busy = ending = false;
+      renderConnection();
     }
   };
   host.append(b);
@@ -890,33 +924,29 @@ boot(async (data, access) => {
     last = Date.now();
     connection();
   }
-  let pending = false, timer;
-  const tick = async () => {
-    if (pending) return;
-    clearTimeout(timer);
-    pending = true;
-    const follow = !!latest?.live.Protected && !!latest.live.Version && !offline && !document.hidden;
-    const version = latest?.live.Version;
-    const started = performance.now();
-    try {
-      await refresh(follow);
-    } finally {
-      pending = false;
-      // Re-arm as soon as the server reports a transition. Keep the usual
-      // cadence while idle, disconnected or using an older host.
-      const updated = latest?.live.Version !== version;
-      const delay = !offline && (updated || (follow && performance.now()-started > 40)) ? 15 : 800;
-      timer = setTimeout(tick, delay);
-    }
-  };
+  // A stale timer alone is not evidence that the server is unreachable.
+  // Lock the controls and confirm with a new, non-waiting status request.
+  function verify() {
+    if (document.hidden) return;
+    checking = true;
+    renderConnection();
+    refresh();
+  }
   setInterval(() => {
-    if (last && Date.now() - last > 4000) connection(true);
+    if (!offline && !checking && last && Date.now() - last > freshnessLimit) verify();
   }, 850);
   document.addEventListener("visibilitychange", () => {
-    connection(true, false);
-    if (!document.hidden) tick();
+    if (document.hidden) {
+      cancelRead();
+      checking = true;
+      renderConnection();
+    } else verify();
   });
-  window.addEventListener("offline", () => connection(true));
-  window.addEventListener("online", tick);
-  await tick();
+  window.addEventListener("offline", () => {
+    cancelRead();
+    connection(true);
+    timer = setTimeout(() => refresh(), 800);
+  });
+  window.addEventListener("online", verify);
+  await refresh();
 });

@@ -245,7 +245,7 @@ func (app *App) receiveRoom(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UnixMilli()
 	previous := h.views[id]
 	h.views[id] = RoomView{p.Data, now, true, peer.Role == "control"}
-	if previous.Data.Version != p.Data.Version || previous.Data.SessionID != p.Data.SessionID {
+	if previous.Data.Version != p.Data.Version || previous.Data.SessionID != p.Data.SessionID || previous.Data.Finishing != p.Data.Finishing {
 		h.signalObservers(id)
 	}
 	d := h.requests[id]

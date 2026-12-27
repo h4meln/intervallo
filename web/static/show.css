@@ -236,7 +236,7 @@
 #room-strip.lost small:before {
   background: #d76338;
 }
-#room-strip[aria-busy="true"]:not(.lost) small:before {
+#room-strip:is([aria-busy="true"],.updating):not(.lost) small:before {
   width: 12px;
   height: 12px;
   background: transparent;
@@ -260,7 +260,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #room-strip[aria-busy="true"]:not(.lost) small:before,
+  #room-strip:is([aria-busy="true"],.updating):not(.lost) small:before,
   :is(.remote-page-actions, .launch-controls) [aria-busy="true"] .icon {
     animation: none;
   }
@@ -643,10 +643,10 @@ body[data-view="live"] #counter {
   font-weight: 600;
   white-space: nowrap;
 }
-#room-strip.preparing #freshness {
+#room-strip.preparing:not(.lost,.updating) #freshness {
   font-size: 0;
 }
-#room-strip.preparing #freshness:after {
+#room-strip.preparing:not(.lost,.updating) #freshness:after {
   content: "Verifica in corso…";
   font-size: 13px;
 }
@@ -837,7 +837,7 @@ body[data-view="live"] #counter {
     grid-row: 2;
   }
   #room-strip #freshness,
-  #room-strip.preparing #freshness:after {
+  #room-strip.preparing:not(.lost,.updating) #freshness:after {
     font-size: 11.5px;
   }
   #room-strip #freshness {

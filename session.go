@@ -327,7 +327,21 @@ func (app *App) discardRecovery(id string) error {
 }
 
 func (app *App) finish(phase string) {
-	app.closePlayer()
+	// LibVLC may block while stopping a paused decoder or closing its window.
+	// Only this call owns the detached player. Keep serving status and room
+	// heartbeats, but reject transport and start commands until teardown ends.
+	if player := app.vlc; player != nil {
+		app.finalizing = true
+		app.vlc = nil
+		app.liveSignal.notify()
+		if app.hub != nil {
+			app.hub.notify()
+		}
+		app.Unlock()
+		player.close()
+		app.Lock()
+		app.finalizing = false
+	}
 	if app.full {
 		app.state = app.previous
 	} else {

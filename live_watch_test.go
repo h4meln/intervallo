@@ -124,3 +124,61 @@ func TestLiveWatch(t *testing.T) {
 		})
 	}
 }
+
+// Keep the window's completion signal pending, then the recovery file flush.
+// Both are allowed to take time without blocking snapshots or a room pulse.
+func TestStatusDuringSlowStop(t *testing.T) {
+	a := pairingTestApp(t)
+	p := demoSequence()
+	a.config.Project = p
+	a.version = 23
+	a.state = State{Phase: "first", Paused: true}
+	a.active = &PlaybackSession{RoomID: a.config.RoomID, Project: p, Revision: revision(p), SessionID: token(16)}
+	released := make(chan struct{})
+	a.vlc = &Player{active: -1, screen: &Screen{done: released}}
+	a.writes = make(chan *PlaybackSession, 1)
+	signal := a.liveSignal.subscribe()
+	stopped := make(chan Snapshot, 1)
+	go func() {
+		s, err := a.execute(context.Background(), Command{Command: "stop", CommandID: "one", Version: 23})
+		if err != nil {
+			t.Error(err)
+		}
+		stopped <- s
+	}()
+	select {
+	case <-signal:
+	case <-time.After(time.Second):
+		close(released)
+		t.Fatal("no closing notification")
+	}
+	check := func() {
+		t.Helper()
+		live := a.localView()
+		if !live.Finishing || !live.Protected || !live.State.Paused || live.Version != 23 {
+			t.Fatal("inconsistent closing state", live.State)
+		}
+		for _, cmd := range []string{"stop", "start", "play"} {
+			if _, err := a.execute(context.Background(), Command{Command: cmd}); err == nil {
+				t.Fatal("command allowed during stop", cmd)
+			}
+		}
+	}
+	check()
+	close(released)
+	select {
+	case s := <-a.writes:
+		check()
+		close(s.flushed)
+	case <-time.After(time.Second):
+		t.Fatal("missing recovery flush")
+	}
+	select {
+	case live := <-stopped:
+		if live.State.Phase != "idle" || live.Finishing || live.Protected || live.SessionID != "" || live.Version != 24 {
+			t.Fatal("did not return to idle", live.State)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("stop blocked")
+	}
+}
