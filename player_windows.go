@@ -120,11 +120,6 @@ func durationMS(path string) (int, error) {
 	return ms, err
 }
 
-func scanTracks(path string) ([]Track, []Track) {
-	_, audio, subtitles, _ := mediaInfo(path, true)
-	return audio, subtitles
-}
-
 // Read the duration and requested tracks from one LibVLC parse. Track
 // selection also works for a stream without a known duration.
 func mediaInfo(path string, withTracks bool) (int, []Track, []Track, error) {

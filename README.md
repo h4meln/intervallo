@@ -2,7 +2,7 @@
 
 Regia di proiezione per Windows x64. Il computer di sala riproduce il film con LibVLC e ospita le pagine usate dagli operatori sulla rete locale.
 
-**Versione 0.15.2** · Installa la stessa versione su tutti i PC di sala per usare la ricerca in rete. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
+**Versione 0.16.0** · Installa la stessa versione su tutti i PC di sala per usare la ricerca in rete. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
 
 Nella preparazione, **Dopo il film** raccoglie i video e i cartelli da mostrare alla fine della proiezione. Puoi riordinarli e scegliere il passaggio a tempo o su comando per ciascuno. Con una pausa attiva, la sezione si trova sotto la barra **Seconda parte del film**. Senza pausa si trova sotto **Film intero**. Lo stop volontario chiude lo spettacolo senza avviare i contenuti finali. I progetti esistenti mantengono la scaletta già salvata.
 
@@ -51,15 +51,19 @@ In **Prima del film** e nella **Scaletta della pausa** usa **Aggiungi contenuto*
 - **Manuale** lascia il contenuto in sala fino al comando dell’operatore. L’**attesa minima** blocca il pulsante fino allo scadere. L’**attesa massima** fa avanzare la scaletta anche senza comando. Puoi attivarle indipendentemente. Entrambe decorrono dall’inizio dell’attesa. Per esempio, con un minimo di 30 secondi e un massimo di 2 minuti, puoi proseguire da 00:30 e la regia avanza da sola a 02:00.
 - Se il conto alla rovescia è manuale e senza ripetizione, viene eseguito una volta e poi rimane un cartello. Le attese partono da quel momento.
 - In alto nel **Telecomando**, **Prova completa** abbrevia la scaletta e avanza automaticamente anche sui passaggi manuali. Per verificare le attese dell’intervallo usa **Prova lo stacco**, che inizia cinque secondi prima della pausa. Per il prefilm usa **Avvia** a sala vuota.
-- Se premi **Passa al successivo** proprio mentre scade il tempo, il telecomando mostra il contenuto già in corso. Il clic resta legato al contenuto precedente per evitare di saltarne due. Per saltare anche il nuovo contenuto, controlla la sequenza e premi di nuovo il pulsante.
+- Se premi **Avanti** proprio mentre scade il tempo, il telecomando mostra il contenuto già in corso. Il clic resta legato al contenuto precedente per evitare di saltarne due. Per saltare anche il nuovo contenuto, controlla la sequenza e premi di nuovo il pulsante.
 
 Le scalette precedenti conservano la regola di ripresa sull’ultimo elemento. Gli altri contenuti rimangono a tempo finché non cambi la modalità.
 
-Nel **Telecomando** trovi pausa, continua, salti di dieci secondi, muto e volume. I salti brevi nella prima parte si fermano al limite dello stacco. In **Controlli avanzati** puoi scegliere un tempo preciso, decidere se mantenere l’intervallo oltre lo stacco, oscurare la sala o terminare la proiezione.
+Durante la proiezione, nel **Telecomando** trovi la console **Cabina**. Trascina la pellicola o premi **Vai a un punto**. Su desktop puoi confrontare la posizione in sala con l’anteprima. Sul telefono, durante la ricerca, l’orario della sala rimane sopra il tasto pausa. Puoi usare **Metà esatta**, **Zoom 10 s**, i campi numerici e i tasti da un decimo di secondo. Fino alla conferma il film mantiene il suo stato. Pausa, muto, oscuramento e messaggio agiscono subito sulla sala.
+
+Con **Segna punto** salvi la posizione corrente. Tocca l’orario per riaprirlo oppure la × per cancellarlo. Se manca un segnalibro manuale, dopo un salto confermato trovi il punto precedente. Il segnalibro vale per la scheda, la sala e la sessione correnti. Per un salto che raggiunge o supera lo stacco, anche con **+10 s**, scegli **Fai l’intervallo**, **Salta l’intervallo** o **Annulla**. Con **Fai l’intervallo** il film riprenderà dal punto scelto.
+
+Il PC di sala prepara in background una pellicola di dodici fotogrammi dei film locali. Conserva solo l’ultima in `cabina.bin` nella cartella dei dati. Il coordinatore riceve la pellicola della sessione tramite il collegamento fra sale. Le immagini campionate sono indicative. Il collegamento diretto può mostrare anche il fotogramma della destinazione se il browser legge il film. Se la pellicola manca, la scala graduata e i campi numerici rimangono disponibili.
 
 Dopo **Termina proiezione** il telecomando indica **Chiusura in corso…** finché il lettore si chiude e la regia salva la fine della sessione. Attendi che torni disponibile **Avvia**. Se appare **Verifica collegamento…**, i comandi restano sospesi finché la sala risponde con lo stato aggiornato.
 
-**Oscura** (F10) mostra sempre uno schermo nero. In **Postazione → Schermo di cortesia**, lascia vuoto **Messaggio in sala** per mantenere il nero anche in caso di errore. È l’impostazione predefinita. Se salvi un testo, nel telecomando compare **Mostra messaggio**. La scritta appare bianca e centrata sul nero. Puoi attivarla anche in caso di errore con l’apposito interruttore.
+**Oscura** (F10) mostra sempre uno schermo nero. In **Postazione → Schermo di cortesia**, lascia vuoto **Messaggio in sala** per mantenere il nero anche in caso di errore. È l’impostazione predefinita. Se salvi un testo, nel telecomando si attiva **Messaggio**. La scritta appare bianca e centrata sul nero. Puoi attivarla anche in caso di errore con l’apposito interruttore.
 
 ## Impostazioni di proiezione
 
@@ -137,6 +141,8 @@ python checks/discovery.py
 python checks/latency.py
 node checks/studio-ui.mjs
 ```
+
+Per verificare le pellicole e lo spostamento in pausa con LibVLC silenziato imposta `$env:INTERVALLO_TEST_CABINA="1"` ed esegui `go test -count=1 -v -run TestCabina .`. Con `$env:STUDIO_TEST_CABINA="1"` e `node checks/studio-ui.mjs` puoi controllare i due temi e la ricerca sul telefono e sul desktop in Firefox. La prova simula le risposte della sala. Aggiungi `$env:STUDIO_TEST_WEBM="1"` per verificare la decodifica di un fotogramma con un film di test creato da FFmpeg. A fine prova azzera le variabili.
 
 Per misurare il passaggio da un cartello manuale al film e provare la sequenza finale con LibVLC in una finestra nascosta, imposta `$env:INTERVALLO_TEST_SLATE="1"`, esegui `go test -count=1 -v -run "TestManualSlateToFilm|TestAfterFilmPlayback" .` e poi azzera la variabile.
 

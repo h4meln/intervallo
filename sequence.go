@@ -90,13 +90,19 @@ func (catalog mediaCatalog) validateItems(items []Segment, manual bool) error {
 	return nil
 }
 func (app *App) beginBreak(ms int) error {
+	resume := ms
+	if r := app.show().ResumeAtMS; r != nil && !app.early && app.show().programmed() && ms == app.show().cutMS() {
+		resume = *r
+	}
+	return app.breakAt(ms, resume)
+}
+
+// An explicit destination from the remote takes precedence over ResumeAtMS.
+func (app *App) breakAt(ms, resume int) error {
 	app.taken = true
 	app.actualCut = ms
-	app.resumeMS = ms
-	if r := app.show().ResumeAtMS; r != nil && !app.early && app.show().programmed() && ms == app.show().cutMS() {
-		app.resumeMS = *r
-	}
-	app.positionMS = app.resumeMS
+	app.resumeMS = resume
+	app.positionMS = resume
 	p := app.show()
 	if p.Sequence != nil {
 		return app.showSegment(0)

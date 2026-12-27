@@ -289,35 +289,12 @@
   gap: 8px;
   margin: 0;
 }
-.remote-deck #transport {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-}
-.remote-deck #transport [data-command="pause"] {
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  padding: 0;
-}
-.remote-deck #transport [data-command="pause"] .icon {
-  width: 21px;
-  height: 21px;
-}
 .command-panel .button,
 .remote-deck .button {
   min-height: 44px;
   white-space: normal;
   line-height: 1.25;
   text-align: center;
-}
-.remote-deck .advanced {
-  margin: 0;
-}
-.remote-deck .advanced summary {
-  min-height: 32px;
 }
 .remote-sequence h2 {
   margin: 0 0 12px;
@@ -1046,10 +1023,6 @@ file-name[overflowing] > span {
   }
   .command-panel .actions {
     grid-template-columns: 1fr;
-  }
-  .remote-deck #transport button {
-    padding: 7px 4px;
-    gap: 4px;
   }
   .remote-deck .stage-top {
     align-items: flex-start;

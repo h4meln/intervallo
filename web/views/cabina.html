@@ -1,0 +1,70 @@
+{{define "cabina"}}
+<section id="cabina" aria-label="Comandi di proiezione" hidden>
+ <div class="c-unit">
+  <div class="cabina-panel">
+   <div class="cabina-top">
+    <div class="monitor dark live">
+     <canvas aria-hidden="true"></canvas>
+     <div class="row between"><div class="cabina-title micro"><span class="dot"></span><span class="cabina-name"></span></div><button type="button" class="glass" data-c="stop" data-command="stop"><svg aria-hidden="true" viewBox="0 0 14 14"><rect fill="currentColor" x="1" y="1" width="12" height="12" rx="2.5"/></svg>Termina</button></div>
+     <div><div class="display"></div><div class="sub"><span class="phase" aria-live="polite">Prima parte</span><span class="duration"></span></div></div>
+    </div>
+    <div class="monitor dark destination" hidden>
+     <canvas aria-hidden="true"></canvas>
+     <div class="row between"><div class="cabina-title micro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V5Q3 3 5 3H8M16 3H19Q21 3 21 5V8M21 16V19Q21 21 19 21H16M8 21H5Q3 21 3 19V16M5 12H19"/></svg>Anteprima</div><button type="button" class="glass" data-c="close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5L19 19M19 5L5 19"/></svg>Annulla</button></div>
+     <div><div class="display"></div><div class="sub tab" aria-live="polite">Scegli la destinazione</div></div>
+    </div>
+    <div class="dark cue">
+     <div class="cue-head"><div class="cup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9H17V16Q17 21 12 21H8Q3 21 3 16ZM17 10H19Q22 10 22 13Q22 16 19 16H17M5 3V5M10 3V5M15 3V5"/></svg></div><span>Intervallo tra</span></div>
+     <div class="cue-time tab"></div><small class="cue-info"></small>
+     <div class="minutes row" hidden><button type="button" data-c="minus" aria-label="Togli un minuto">−1<span> min</span></button><button type="button" data-c="plus" aria-label="Aggiungi un minuto">+1<span> min</span></button></div>
+     <button type="button" class="cue-act" data-c="cue"><span>Anticipa</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5L16 12 9 19"/></svg></button>
+     <button type="button" data-c="undo" class="undo" hidden>Annulla anticipo</button>
+    </div>
+    <div class="reel dark">
+     <div class="frames plain">
+      <canvas aria-hidden="true"></canvas>
+      <span class="played"></span><span class="tick"></span><span class="in-film" hidden></span><span class="saved" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4 Q6 3 7 3H17Q18 3 18 4V21L12 17 6 21Z"/></svg></span><span class="needle"></span>
+      <input type="range" min="0" max="1" step="1" value="0" aria-label="Scegli una scena in anteprima">
+     </div>
+     <div class="graduations" hidden><span></span><span></span><span></span></div>
+    </div>
+    <div class="cabina-actions dark">
+     <button type="button" class="tile" data-c="seek"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V5Q3 3 5 3H8M16 3H19Q21 3 21 5V8M21 16V19Q21 21 19 21H16M8 21H5Q3 21 3 19V16M5 12H19"/></svg><span><b>Vai a un punto</b><small>Cerca nella pellicola</small></span><svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5L16 12 9 19"/></svg></button>
+     <div class="save-group">
+      <button type="button" class="tile" data-c="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4 Q6 3 7 3H17Q18 3 18 4V21L12 17 6 21Z"/></svg><span><b>Segna punto</b><small>Conserva la posizione attuale</small></span></button>
+      <button type="button" class="forget" data-c="forget" aria-label="Rimuovi segnalibro" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5L19 19M19 5L5 19"/></svg></button>
+     </div>
+    </div>
+    <div class="editbox" hidden>
+     <div class="modes">
+      <div class="two" role="group" aria-label="Scala temporale"><button type="button" data-c="whole" aria-pressed="true">Film intero</button><button type="button" data-c="zoom" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V5Q3 3 5 3H8M16 3H19Q21 3 21 5V8M21 16V19Q21 21 19 21H16M8 21H5Q3 21 3 19V16"/></svg>Zoom 10 s</button></div>
+      <button type="button" data-c="half" class="half"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2V5M12 9V15M12 19V22M2 12H8M5 9L8 12 5 15M22 12H16M19 9L16 12 19 15"/></svg>Metà esatta</button>
+     </div>
+     <div class="units"></div>
+     <div class="fine"><small>Regolazione fine</small><button type="button" data-d="-1" aria-label="Indietro di un decimo di secondo">−0,1 s</button><button type="button" data-d="1" aria-label="Avanti di un decimo di secondo">+0,1 s</button></div>
+     <button type="button" class="commit" data-c="commit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13L9 18 20 6"/></svg><span>Conferma salto</span></button>
+    </div>
+    <div class="protected dark" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2Q17 5 21 6V11Q21 19 12 22Q3 19 3 11V6Q7 5 12 2ZM8 12L11 15 16 9"/></svg><span></span></div>
+   </div>
+   <div class="dock">
+    <div class="ir-audio">
+     <div class="ir-badge" hidden><span class="dot"></span><span class="word">In sala</span><span class="num"></span></div>
+     <button type="button" data-c="mute" aria-label="Disattiva audio" aria-pressed="false"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9H6L11 4V20L6 15H2ZM15 8Q18 12 15 16M18 5Q24 12 18 19"/></svg></span><span hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9H6L11 4V20L6 15H2ZM16 9L22 15M22 9L16 15"/></svg></span><span class="mute-label" hidden>Muto</span></button>
+     <div class="attenuator"><div class="runner"></div><input id="live-volume" type="range" min="0" max="100" step="1" value="0" aria-label="Volume in sala"></div><output class="num">0%</output>
+    </div>
+    <div class="deck">
+     <div class="transport">
+      <button type="button" data-c="back" class="turn" aria-label="Indietro di dieci secondi"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M17 5a15 15 0 1 1-10.5 9.5M12 1.5l5 3.5-3 5.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><text x="20" y="26" text-anchor="middle" fill="currentColor" font-family="Segoe UI,sans-serif" font-size="15" font-weight="650">10</text></svg></button>
+      <button type="button" data-c="play" class="dial" aria-label="Metti in pausa il film in sala"><span><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="3" width="5" height="18" rx="1.5"/><rect x="14" y="3" width="5" height="18" rx="1.5"/></svg></span><span hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 4.7Q5 1.9 7.5 3.2L20 10.6Q22 12 20 13.4L7.5 20.8Q5 22.1 5 19.3Z"/></svg></span></button>
+      <button type="button" data-c="ahead" class="turn" aria-label="Avanti di dieci secondi"><svg viewBox="0 0 40 40" aria-hidden="true"><path transform="translate(40 0) scale(-1 1)" d="M17 5a15 15 0 1 1-10.5 9.5M12 1.5l5 3.5-3 5.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><text x="20" y="26" text-anchor="middle" fill="currentColor" font-family="Segoe UI,sans-serif" font-size="15" font-weight="650">10</text></svg></button>
+     </div>
+     <div class="safe">
+      <button type="button" data-c="black"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3L21 21M8 4H20Q22 4 22 6V16M17 17H4Q2 17 2 15V6M12 17V21M8 21H16"/></svg>Oscura</button>
+      <button type="button" data-c="notice" aria-label="Mostra messaggio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5H20Q22 5 22 7V17Q22 19 20 19H4Q2 19 2 17V7Q2 5 4 5ZM6 11H10M14 11H18M6 15H8M12 15H18"/></svg>Messaggio</button>
+     </div>
+    </div>
+   </div>
+  </div>
+ </div>
+</section>
+{{end}}

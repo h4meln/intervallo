@@ -352,6 +352,7 @@ func (app *App) finish(phase string) {
 		app.state = State{Phase: phase}
 	}
 	app.active = nil
+	app.liveReel = nil
 	app.full = false
 	app.mask = ""
 	app.early = false
@@ -403,6 +404,7 @@ func (app *App) fail(err error) {
 			app.pending = app.active
 		}
 		app.active = nil
+		app.liveReel = nil
 	}
 	app.state.Phase = "error"
 	app.state.Error = err.Error()

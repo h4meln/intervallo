@@ -48,6 +48,7 @@ type Coordinator struct {
 	requests                           map[string]*delivery
 	listeners                          map[string]chan struct{}
 	liveSignals                        map[string]stateSignal
+	reels                              map[string][]byte
 	wake                               chan struct{}
 }
 type RoomView struct {
@@ -62,6 +63,7 @@ type delivery struct {
 	result    chan Pulse
 }
 type Pulse struct {
+	Reel             []byte `json:",omitempty"`
 	Data             Snapshot
 	CommandID, Error string
 }
@@ -244,6 +246,16 @@ func (app *App) receiveRoom(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UnixMilli()
 	previous := h.views[id]
+	if previous.Data.SessionID != p.Data.SessionID || !p.Data.Reel {
+		delete(h.reels, id)
+	}
+	if p.Data.Reel && p.Data.SessionID != "" && validReel(p.Reel) {
+		if h.reels == nil {
+			h.reels = make(map[string][]byte)
+		}
+		h.reels[id] = p.Reel
+	}
+	p.Data.Reel = len(h.reels[id]) > 0
 	h.views[id] = RoomView{p.Data, now, true, peer.Role == "control"}
 	if previous.Data.Version != p.Data.Version || previous.Data.SessionID != p.Data.SessionID || previous.Data.Finishing != p.Data.Finishing {
 		h.signalObservers(id)
@@ -309,6 +321,7 @@ func (app *App) pushRooms() {
 	defer tick.Stop()
 	var client *http.Client
 	var last Link
+	var reelSent string
 	var cancelListener context.CancelFunc
 	stopListener := func() {
 		if cancelListener != nil {
@@ -349,6 +362,7 @@ func (app *App) pushRooms() {
 		if link != last {
 			stopListener()
 			last = link
+			reelSent = ""
 			p = Pulse{}
 			if link.Address != "" {
 				client = roomClient(link)
@@ -357,9 +371,20 @@ func (app *App) pushRooms() {
 		if link.Address == "" {
 			continue
 		}
-		p.Data = app.localView()
+		app.Lock()
+		p.Data = app.snapshot()
+		p.Reel = nil
+		if p.Data.Reel && reelSent != p.Data.SessionID {
+			p.Reel = app.liveReel
+		}
+		app.Unlock()
 		var c Command
 		err := transmit(client, link, "/pulse", p, &c)
+		if err != nil {
+			reelSent = ""
+		} else if len(p.Reel) > 0 {
+			reelSent = p.Data.SessionID
+		}
 		h.Lock()
 		same := link == h.cfg.Link
 		if same {
@@ -604,6 +629,7 @@ func (app *App) roomAPI(w http.ResponseWriter, r *http.Request, local bool) {
 	case "revoke":
 		h.signalRoom(input.ID)
 		h.signalObservers(input.ID)
+		delete(h.reels, input.ID)
 		if d := h.requests[input.ID]; d != nil {
 			d.sent = true
 			select {

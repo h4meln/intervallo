@@ -61,7 +61,6 @@ export async function checkStop({go,run,wait,click,pause,screen,viewport,preload
   await wait("document.querySelector('[data-command=play]').disabled && document.querySelector('#freshness').textContent.includes('Chiusura')");
   await run("window.closing=false");
   await wait("!document.querySelector('[data-command=play]').disabled");
-  await click("#advanced summary");
   await click("[data-command=stop]");
   await wait("document.activeElement.id==='no'");
   await run("window.block=true");

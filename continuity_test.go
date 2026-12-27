@@ -172,11 +172,14 @@ func TestThreeRoomsTLS(t *testing.T) {
 	defer srv.Close()
 	h := center.hub
 	var second *App
+	var rooms []*App
 	var secondLink Link
 	for i := 1; i <= 2; i++ {
 		a := testApp(t)
 		a.config.RoomID = token(16)
 		a.config.Project = demoSequence()
+		a.liveReel = testReel(t, byte(i*90))
+		rooms = append(rooms, a)
 		a.version = 1
 		a.state = State{Phase: "segment"}
 		a.deadline = time.Now().Add(time.Second)
@@ -209,7 +212,7 @@ func TestThreeRoomsTLS(t *testing.T) {
 	}
 	for i := 0; i < 80; i++ {
 		h.Lock()
-		n := len(h.views)
+		n := len(h.reels)
 		h.Unlock()
 		if n == 2 {
 			break
@@ -223,6 +226,13 @@ func TestThreeRoomsTLS(t *testing.T) {
 		t.Fatal("mancano le sale", n)
 	}
 	snap := second.localView()
+	for i, peer := range rooms {
+		view := peer.localView()
+		res := call(t, center, "GET", "/api/studio/reel?room="+view.RoomID+"&session="+view.SessionID, "", false, "")
+		if res.Code != 200 || string(res.Body.Bytes()) != string(peer.liveReel) {
+			t.Fatal("wrong TLS filmstrip", i, res.Code)
+		}
+	}
 	c := Command{CommandID: token(8), Command: "extend", RoomID: snap.RoomID, SessionID: snap.SessionID, Version: snap.Version, Revision: snap.Revision, ProjectID: snap.Project.ID, Phase: "segment", Expires: time.Now().Add(10 * time.Second).UnixMilli()}
 	for range 2 {
 		if _, e := h.forward(context.Background(), c); e != nil {

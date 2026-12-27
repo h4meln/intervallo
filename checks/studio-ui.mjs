@@ -86,7 +86,7 @@ const app = spawn(appPath, [], {
   env: {
     ...process.env,
     APPDATA: testDir,
-    INTERVALLO_NO_BROWSER: process.env.STUDIO_TEST_DESIGN || process.env.STUDIO_TEST_COLLECTION || process.env.STUDIO_TEST_STATION || process.env.STUDIO_TEST_TOASTS || process.env.STUDIO_TEST_DISCOVERY || process.env.STUDIO_TEST_STOP ? "1" : "",
+    INTERVALLO_NO_BROWSER: process.env.STUDIO_TEST_DESIGN || process.env.STUDIO_TEST_COLLECTION || process.env.STUDIO_TEST_STATION || process.env.STUDIO_TEST_TOASTS || process.env.STUDIO_TEST_DISCOVERY || process.env.STUDIO_TEST_STOP || process.env.STUDIO_TEST_CABINA ? "1" : "",
     INTERVALLO_NO_AUTOLAUNCH: "",
   },
   windowsHide: false,
@@ -259,7 +259,20 @@ try {
     assert.equal(chosen.status, 0, chosen.stderr + chosen.stdout.slice(-2000));
     await wait("!document.querySelector('#dialog').open");
   }
-  if (process.env.STUDIO_TEST_STOP) {
+  if (process.env.STUDIO_TEST_CABINA) {
+    const {checkCabina} = await import("./cabina.mjs");
+    const preload = (fn) => cmd("script.addPreloadScript", {functionDeclaration: fn.toString()});
+    const viewport = (width, height) =>
+      cmd("browsingContext.setViewport", {context, viewport: {width, height}});
+    const previewFixture = process.env.INTERVALLO_TEST_WEBM_FILE || (webmPreview && movie);
+    if (previewFixture) {
+      const imports = path.join(testDir,"Intervallo","Importati");
+      await fs.mkdir(imports,{recursive:true});
+      await fs.copyFile(previewFixture,path.join(imports,"cabina.webm"));
+    }
+    await checkCabina({go, run, wait, click, pause, screen, viewport, preload, fill, webmPreview:!!previewFixture});
+    assert.deepEqual(errors, []);
+  } else if (process.env.STUDIO_TEST_STOP) {
     const {checkStop} = await import("./stop.mjs");
     const preload = (fn) => cmd("script.addPreloadScript", {functionDeclaration: fn.toString()});
     const viewport = (width, height) =>
@@ -904,31 +917,17 @@ try {
   );
   await click("[data-command=test]");
   await wait("document.querySelector('#phase').textContent==='Prima parte'");
-  assert.equal(
-    (await run("document.querySelector('#advanced').open")).value,
-    false,
-  );
-  await click("#advanced summary");
-  await wait(
-    "(()=>{const b=document.querySelector('#transport [data-command=pause]');return b?.getAttribute('aria-label')==='Metti in pausa' && !b.textContent.trim() && b.querySelector('use')?.getAttribute('href').endsWith('#pause') && b.getBoundingClientRect().width>=44})()",
-  );
+  await wait("document.querySelector('#cabina [data-command=pause]')?.getBoundingClientRect().width>=44");
   await click("[data-command=pause]");
   await wait("document.querySelector('#phase').textContent==='Film in pausa'");
-  await click("[data-command=seek]");
-  await fill("#exact", "00:12,000");
-  await click("#point-ok");
-  await wait(
-    "document.querySelector('#dialog-title').textContent.includes('Oltre lo stacco')",
-  );
-  await click("#yes");
-  await wait(
-    "document.querySelector('#dialog-title').textContent.includes('Andare a')",
-  );
+  await click("[data-c=seek]");
+  await fill("#cabina .units .group:last-child input", "12");
+  await click("[data-c=commit]");
+  await wait("document.querySelector('#dialog-title').textContent.includes('Oltre lo stacco')");
   await click("#no");
-  await run(
-    "document.querySelector('#advanced').scrollIntoView({block:'center'})",
-  );
-  await screen("04a-avanzati");
+  await run("document.querySelector('#cabina').scrollIntoView({block:'center'})");
+  await screen("04a-cabina");
+  await click("[data-c=close]");
   assert.equal(
     (await run("!!document.querySelector('[data-command=show-screen]')")).value,
     false,
@@ -941,6 +940,10 @@ try {
   await click("[data-command=back10]");
   await wait("document.querySelector('#cue').textContent.includes('00:00')");
   await click("[data-command=forward10]");
+  await click("#no");
+  await click("[data-c=seek]");
+  await fill("#cabina .units .group:last-child input", "06");
+  await click("[data-c=commit]");
   await wait("document.querySelector('#cue').textContent.includes('00:06')");
   await click("[data-command=play]");
   await wait(
@@ -961,10 +964,9 @@ try {
   await screen("04-ripresa");
   await click("[data-command=resume]");
   await wait("document.querySelector('#phase').textContent==='Seconda parte'");
-  await click("#advanced summary");
   await click("[data-command=stop]");
   await wait(
-    "document.querySelector('#dialog.confirmation')?.open && document.querySelector('#yes').textContent==='Termina prova' && document.querySelector('#yes use').getAttribute('href').endsWith('#trash') && document.activeElement.id==='no'",
+    "document.querySelector('#dialog.confirmation')?.open && document.querySelector('#yes').textContent==='Termina prova' && document.querySelector('#yes use').getAttribute('href').endsWith('#stop-square') && document.activeElement.id==='no'",
   );
   await screen("04b-conferma");
   await click("#no");
@@ -991,21 +993,19 @@ try {
   await wait(
     "document.querySelector('#phase').textContent==='Prima parte' && !document.querySelector('#retry-action button')",
   );
-  await click("#advanced summary");
   await click("[data-command=stop]");
   await click("#yes");
   await wait("!!document.querySelector('#commands [data-command=start]')");
   await click("[data-command=start]");
   await wait(
-    "document.querySelector('#advanced').hidden===false && !document.querySelector('#retry-action button')",
+    "document.querySelector('#cabina').hidden===false && !document.querySelector('#retry-action button')",
   );
-  await click("#advanced summary");
   await wait(
-    "document.querySelector('#stop-control button')?.textContent==='Termina proiezione' && document.querySelector('#stop-control use').getAttribute('href').endsWith('#trash')",
+    "document.querySelector('[data-command=stop]')?.getAttribute('aria-label')==='Termina proiezione'",
   );
   await click("[data-command=stop]");
   await wait(
-    "document.querySelector('#yes')?.textContent==='Termina proiezione' && document.querySelector('#yes use').getAttribute('href').endsWith('#trash')",
+    "document.querySelector('#yes')?.textContent==='Termina proiezione' && document.querySelector('#yes use').getAttribute('href').endsWith('#stop-square')",
   );
   await click("#yes");
   await wait(

@@ -200,9 +200,7 @@
   display: block;
   margin: 14px 0;
 }
-#sound-bar,
-#next-media,
-.quick .subhead {
+#next-media {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -294,28 +292,6 @@
   color: #f8f3e7;
   margin-top: 8px;
 }
-.quick {
-  padding: 16px;
-  display: grid;
-  gap: 10px;
-}
-#sound-bar input {
-  flex: 1;
-  min-width: 50px;
-  padding: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-  box-shadow: none;
-}
-#sound-bar .button {
-  padding-inline: 10px;
-}
-#shield {
-  margin-block: 14px;
-}
-#jump {
-  margin-bottom: 8px;
-}
 .recovery {
   margin-bottom: 18px;
 }
@@ -403,22 +379,9 @@ body[data-view="live"] #counter {
   .remote-deck .counter {
     font-size: clamp(38px, 12vw, 62px);
   }
-  .quick {
-    padding: 10px;
-  }
-  #sound-bar button {
-    font-size: 13px;
-    padding: 7px;
-  }
   body[data-view="live"] .page-head {
     gap: 8px;
     margin-bottom: 12px;
-  }
-  body[data-view="live"]:has(.quick:not([hidden])) .page-head {
-    display: none;
-  }
-  body[data-view="live"] .remote-deck #transport .button {
-    padding: 6px;
   }
 }
 
@@ -428,32 +391,6 @@ body[data-view="live"] #counter {
 .remote-room:has(#room-tools:not([hidden])) .remote-page-actions a,
 #audio-track:empty {
   display: none;
-}
-#sound-bar input[type="range"] {
-  appearance: none;
-  border: 0;
-}
-#sound-bar input[type="range"]::-webkit-slider-thumb {
-  appearance: none;
-  width: 20px;
-  height: 20px;
-  border: 3px solid var(--paper);
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 1px var(--line);
-}
-#sound-bar input[type="range"]::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  border: 3px solid var(--paper);
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 1px var(--line);
-}
-#sound-bar input[type="range"]::-moz-range-progress {
-  height: 6px;
-  border-radius: 6px;
-  background: var(--accent);
 }
 
 /* Preparazione, controlli tecnici e postazione */
@@ -893,26 +830,6 @@ body[data-view="live"] #counter {
 .recovery .button {
   margin: 0;
 }
-#sound-bar {
-  gap: 12px;
-}
-#sound-bar input[type="range"] {
-  height: 38px;
-  border-radius: 0;
-  background: linear-gradient(
-      to right,
-      var(--accent) var(--volume),
-      var(--line) var(--volume)
-    )
-    center/100% 6px no-repeat;
-}
-#sound-bar [data-command="volume"] {
-  min-width: 84px;
-  font-variant-numeric: tabular-nums;
-}
-#sound-bar [data-command="mute"] {
-  min-width: 88px;
-}
 #next-media > .icon {
   color: var(--accent);
 }
@@ -929,12 +846,6 @@ body[data-view="live"] #counter {
 #next-media img,
 #next-media video {
   flex: none;
-}
-#shield .button {
-  flex: 1;
-}
-#stop-control .button {
-  width: 100%;
 }
 @media (max-width: 720px) {
   #room-strip {
@@ -960,24 +871,6 @@ body[data-view="live"] #counter {
   .recovery .button {
     padding-inline: 7px;
     height: 100%;
-  }
-  #sound-bar {
-    gap: 8px;
-  }
-  #sound-bar [data-command="volume"] {
-    min-width: 72px;
-  }
-  #sound-bar [data-command="mute"] {
-    min-width: 72px;
-  }
-}
-@media (max-width: 380px) {
-  .remote-deck #transport .button {
-    font-size: 13px;
-    gap: 5px;
-  }
-  .remote-deck #transport [data-command="play"] {
-    max-width: 105px;
   }
 }
 

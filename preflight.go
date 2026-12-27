@@ -29,6 +29,7 @@ type Report struct {
 	Display          Display
 	Error            string `json:"error,omitempty"`
 	Film             FileStamp
+	filmPath         string
 }
 
 func (r *Report) add(i Result) {
@@ -104,7 +105,7 @@ func decodeImage(file string) error {
 
 var probeSlot = make(chan struct{}, 1)
 var frameCount atomic.Uint64
-var frame [64*64*4 + 32]byte
+var frame [reelWidth*reelHeight*4 + 32]byte
 var lockFrame = syscall.NewCallback(func(opaque, planes uintptr) uintptr {
 	addr := (uintptr(unsafe.Pointer(&frame[0])) + 31) &^ 31
 	moveBytes.Call(planes, uintptr(unsafe.Pointer(&addr)), 8)
@@ -114,6 +115,15 @@ var displayFrame = syscall.NewCallback(func(opaque, id uintptr) uintptr { frameC
 
 // A private, silent video surface. Never attach a probe to the audience window.
 func sample(ctx context.Context, file string, ms int, seekable bool) error {
+	return decodeProbe(ctx, file, ms, seekable, nil, 0)
+}
+
+// All callers hold probeSlot. Copy the native RV32 frame only after the
+// decoder has stopped, before a different probe can reuse the buffer.
+func decodeProbe(ctx context.Context, file string, ms int, seekable bool, sheet *image.RGBA, index int) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	e, err := loadEngine()
 	if err != nil {
 		return err
@@ -137,12 +147,30 @@ func sample(ctx context.Context, file string, ms int, seekable bool) error {
 	defer e.call("media_player_release", v)
 	e.call("video_set_callbacks", v, lockFrame, 0, displayFrame, 0)
 	format := [5]byte{'R', 'V', '3', '2', 0}
-	e.call("video_set_format", v, uintptr(unsafe.Pointer(&format)), 64, 64, 256)
+	width, height := uintptr(64), uintptr(64)
+	if sheet != nil {
+		width, height = reelWidth, reelHeight
+	}
+	e.call("video_set_format", v, uintptr(unsafe.Pointer(&format)), width, height, width*4)
 	n := frameCount.Load()
 	if int32(e.call("media_player_play", v)) != 0 {
 		return errors.New("Avvio della verifica non riuscito.")
 	}
-	defer e.call("media_player_stop", v)
+	defer func() {
+		e.call("media_player_stop", v)
+		if sheet == nil || frameCount.Load() == n {
+			return
+		}
+		offset := (32 - uintptr(unsafe.Pointer(&frame[0]))%32) % 32
+		src := frame[offset:]
+		for y := 0; y < reelHeight; y++ {
+			dst := sheet.Pix[sheet.PixOffset(index*reelWidth, y):]
+			for x := 0; x < reelWidth*4; x += 4 {
+				dst[x], dst[x+1], dst[x+2], dst[x+3] = src[x+2], src[x+1], src[x], 255
+			}
+			src = src[reelWidth*4:]
+		}
+	}()
 	until := time.Now().Add(4 * time.Second)
 	for time.Now().Before(until) && ctx.Err() == nil {
 		state := e.call("media_player_get_state", v)
@@ -316,6 +344,7 @@ func (c mediaCatalog) inspectFiles(ctx context.Context, p Project, screen string
 				if film && e == nil {
 					points[0] = startMS
 					r.Film = stamp(path)
+					r.filmPath = path
 					r.Millis = i.Millis
 					r.Length = (i.Millis + 999) / 1000
 					if len(r.Audio) > 0 && !i.Network {

@@ -119,6 +119,9 @@ func (app *App) installMedia() error {
 			return err
 		}
 	}
+	// installMedia has verified the embedded demo against the local copy.
+	film := filepath.Join(dir, "sala.mp4")
+	app.demoReelKey = reelKey(film, stamp(film))
 	return nil
 }
 
@@ -200,6 +203,10 @@ func (app *App) studioAPI(w http.ResponseWriter, r *http.Request, local bool) bo
 		return false
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if r.Method == "GET" && r.URL.Path == "/api/studio/reel" {
+		app.serveReel(w, r, local)
+		return true
+	}
 	if r.Method == "POST" && r.URL.Path == "/api/studio/draft" {
 		app.saveDraft(w, r)
 		return true
@@ -392,6 +399,9 @@ func (app *App) studioAPI(w http.ResponseWriter, r *http.Request, local bool) bo
 				}
 			}
 			err = app.storeProject(p)
+			if err == nil {
+				app.warmSelectedFilm()
+			}
 			break
 		}
 		var input struct{ ID string }
@@ -408,6 +418,9 @@ func (app *App) studioAPI(w http.ResponseWriter, r *http.Request, local bool) bo
 				}
 				next.Project = p
 				err = app.save(next)
+				if err == nil {
+					app.warmSelectedFilm()
+				}
 				break
 			}
 		}
@@ -448,6 +461,9 @@ func (app *App) verifyAndSave(w http.ResponseWriter, r *http.Request) {
 	screen, out, live := app.config.Display, app.config.Output, app.running()
 	app.Unlock()
 	report := catalog.inspect(r.Context(), p, screen, out, live)
+	if !live && report.Error == "" {
+		app.prepareFilmReel(report.filmPath, report.Millis, "")
+	}
 	if r.URL.Path == "/api/studio/check" || report.Error != "" {
 		if report.Error != "" {
 			w.WriteHeader(400)

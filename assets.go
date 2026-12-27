@@ -276,7 +276,10 @@ func (app *App) assetsAPI(w http.ResponseWriter, r *http.Request, local bool) {
 			reject(w, 400, errors.New("Video non disponibile."))
 			return
 		}
-		a, s := scanTracks(file)
+		length, a, s, err := mediaInfo(file, true)
+		if err == nil {
+			app.prepareFilmReel(file, length, "")
+		}
 		answer(w, map[string]any{"audio": a, "subs": s})
 		return
 	}

@@ -4,11 +4,66 @@ import { $ } from "./core.js";
 export function previewFrames(url, length, stamp) {
   const scrub = $("#scene-scrub"),
     bubble = $("#hover-frame");
+  let target = null;
+  const interval = 1 / 30;
+  const reader = frameReader(url, paint);
+  function paint() {
+    if (target === null) return;
+    const frame = reader.nearest(target);
+    const canvas = bubble.querySelector("canvas");
+    bubble.dataset.frameTime = frame ? String(frame.time) : "";
+    canvas.hidden = !frame || Math.abs(frame.time - target) > 0.5;
+    if (!canvas.hidden) {
+      canvas.width = frame.canvas.width;
+      canvas.height = frame.canvas.height;
+      canvas.getContext("2d").drawImage(frame.canvas, 0, 0);
+    }
+    bubble.querySelector("span").textContent = stamp(target);
+    bubble.hidden = false;
+  }
+  scrub.onpointermove = (e) => {
+    const rect = scrub.getBoundingClientRect();
+    const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+    target = Math.max(
+      0,
+      Math.min(
+        length - 0.001,
+        Math.round(
+          (Number(scrub.min) +
+            (x / rect.width) * (Number(scrub.max) - Number(scrub.min))) /
+            interval,
+        ) * interval,
+      ),
+    );
+    reader.request(target);
+    bubble.style.left =
+      Math.max(
+        0,
+        Math.min(rect.width - bubble.offsetWidth, x - bubble.offsetWidth / 2),
+      ) + "px";
+  };
+  scrub.onpointerleave = () => {
+    target = null;
+    reader.request(null);
+    bubble.hidden = true;
+  };
+  return {
+    nearest: reader.nearest,
+    wake: reader.wake,
+    hide: () => scrub.onpointerleave(),
+    close() {
+      scrub.onpointermove = scrub.onpointerleave = null;
+      reader.close();
+    },
+  };
+}
+
+export function frameReader(url, paint, width = 224, preload = "auto") {
   const decoder = document.createElement("video");
   decoder.muted = true;
-  decoder.preload = "auto";
-  const cache = new Map(),
-    interval = 1 / 30;
+  decoder.playsInline = true;
+  decoder.preload = preload;
+  const cache = new Map();
   let target = null,
     active = null,
     timer = 0,
@@ -20,20 +75,6 @@ export function previewFrames(url, length, stamp) {
       if (!best || Math.abs(frame.time - t) < Math.abs(best.time - t))
         best = frame;
     return best;
-  }
-  function paint() {
-    if (target === null) return;
-    const frame = cache.get(target) || nearest(target);
-    const canvas = bubble.querySelector("canvas");
-    bubble.dataset.frameTime = frame ? String(frame.time) : "";
-    canvas.hidden = !frame || Math.abs(frame.time - target) > 0.5;
-    if (!canvas.hidden) {
-      canvas.width = frame.canvas.width;
-      canvas.height = frame.canvas.height;
-      canvas.getContext("2d").drawImage(frame.canvas, 0, 0);
-    }
-    bubble.querySelector("span").textContent = stamp(target);
-    bubble.hidden = false;
   }
   function wake() {
     if (
@@ -58,6 +99,12 @@ export function previewFrames(url, length, stamp) {
   }
   function seek() {
     if (active === null || closed) return;
+    if (Number.isFinite(decoder.duration) && active >= decoder.duration) {
+      if (target === active) target = null;
+      active = null;
+      wake();
+      return;
+    }
     if (
       Math.abs(decoder.currentTime - active) < 0.001 &&
       decoder.readyState >= 2
@@ -76,12 +123,12 @@ export function previewFrames(url, length, stamp) {
     )
       return;
     const canvas = document.createElement("canvas");
-    canvas.width = 224;
+    canvas.width = width;
     canvas.height = Math.max(
       1,
       Math.min(
         400,
-        Math.round((224 * decoder.videoHeight) / decoder.videoWidth),
+        Math.round((width * decoder.videoHeight) / decoder.videoWidth),
       ),
     );
     canvas
@@ -99,40 +146,18 @@ export function previewFrames(url, length, stamp) {
     failed = true;
     active = null;
   };
-  scrub.onpointermove = (e) => {
-    const rect = scrub.getBoundingClientRect();
-    const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
-    target = Math.max(
-      0,
-      Math.min(
-        length - 0.001,
-        Math.round(
-          (Number(scrub.min) +
-            (x / rect.width) * (Number(scrub.max) - Number(scrub.min))) /
-            interval,
-        ) * interval,
-      ),
-    );
-    paint();
-    bubble.style.left =
-      Math.max(
-        0,
-        Math.min(rect.width - bubble.offsetWidth, x - bubble.offsetWidth / 2),
-      ) + "px";
-    wake();
-  };
-  scrub.onpointerleave = () => {
-    target = null;
-    bubble.hidden = true;
-  };
   return {
     nearest,
     wake,
-    hide: () => scrub.onpointerleave(),
+    request(time) {
+      target = time;
+      if (target === null || closed) return;
+      paint();
+      wake();
+    },
     close() {
       closed = true;
       clearTimeout(timer);
-      scrub.onpointermove = scrub.onpointerleave = null;
       decoder.onerror =
         decoder.onseeked =
         decoder.onloadeddata =

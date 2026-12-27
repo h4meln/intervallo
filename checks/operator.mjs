@@ -184,7 +184,7 @@ export async function checkOperator({
   assert.equal((await run("window.beeps")).value, 0);
   await wait("!!document.querySelector('[data-command=black]') && !document.querySelector('[data-command=courtesy]')");
   await run("window.courtesy='Grazie per la pazienza'");
-  await wait("document.querySelector('[data-command=courtesy]')?.textContent==='Mostra messaggio'");
+  await wait("document.querySelector('[data-command=courtesy]')?.textContent==='Messaggio'");
   await run("window.courtesy=''");
   await wait("!document.querySelector('[data-command=courtesy]')");
   await run("window.seconds=60");
@@ -220,6 +220,10 @@ export async function checkOperator({
   await wait(
     "location.search==='?room=third' && document.querySelector('#room-name').textContent==='Sala 3'",
   );
+  await run("window.peerControl=false");
+  await wait("document.querySelector('[data-c=seek]').disabled && document.querySelector('[data-c=stop]').disabled");
+  await run("window.peerControl=true");
+  await wait("!document.querySelector('[data-c=seek]').disabled");
   await run("window.own=48;window.seconds=50");
   await wait(
     "document.querySelectorAll('#other-rooms a').length===1 && " +

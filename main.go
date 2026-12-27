@@ -74,6 +74,9 @@ type State struct {
 type App struct {
 	runtimeState
 	liveSignal       stateSignal
+	demoReelKey      string
+	reelJob          *reelJob
+	liveReel         []byte
 	updates          updateChecker
 	hub              *Coordinator
 	port             int
@@ -158,6 +161,7 @@ func main() {
 	local := fmt.Sprintf("http://127.0.0.1:%d", port)
 	app.port = port
 	app.localURLs = addresses(port)
+	app.warmSelectedFilm()
 	app.startCoordinator(dir)
 	fmt.Println("INTERVALLO")
 	fmt.Println("Regia:", local)

@@ -22,11 +22,13 @@ import {
   icon,
 } from "./core.js";
 
+import { createCabina, chooseCross, sameTarget } from "./cabina.js";
 import { liveAlerts } from "./room-alerts.js";
 import { picture } from "./branding.js";
 import { pickFile } from "./media.js";
 const room = new URLSearchParams(location.search).get("room");
 let alerts;
+const cabina = createCabina($("#cabina"), issue);
 const compact = matchMedia("(max-width:760px)");
 function dockMenu() {
   const menu = $("#menu");
@@ -73,11 +75,9 @@ function renderConnection() {
     : closing ? "Chiusura in corso…"
     : checking ? "Verifica collegamento…"
     : (readOnly ? "Sola lettura · " : "Collegata · ") + when;
-  for (const b of all("[data-command],#sound-bar input"))
-    b.disabled =
-      suspended() ||
-      (["next", "resume"].includes(b.dataset.command) &&
-        (latest?.state.Minimum > 0 || latest?.state.Once));
+  const disabled = suspended();
+  for (const b of all("[data-command]:not(#cabina *)")) b.disabled = disabled;
+  cabina.lock(disabled);
 }
 function fromSnapshot(live) {
   return {...live,live,revision:live.Revision,interrupted:live.Interrupted};
@@ -191,30 +191,12 @@ function point(ms) {
 }
 let latest,
   busy = false,
-  previous = "",
-  phaseBefore = "";
+  previous = "";
 const standard = {
   idle: [
     ["start", "Avvia"],
     ["test", "Prova lo stacco"],
   ],
-  lead: [["next", "Passa al successivo"]],
-  outro: [["next", "Passa al successivo"]],
-  first: [["break", "Anticipa intervallo"]],
-  opening: [["closing", "Passa alla ripresa"]],
-  loop: [
-    ["closing", "Passa alla ripresa"],
-    ["shorten", "−1 minuto"],
-    ["extend", "+1 minuto"],
-  ],
-  closing: [["resume", "Riprendi film"]],
-  holding: [["resume", "Riprendi film"]],
-  segment: [
-    ["next", "Passa al successivo"],
-    ["shorten", "−1 minuto"],
-    ["extend", "+1 minuto"],
-  ],
-  second: [],
   done: [
     ["start", "Avvia"],
     ["test", "Ripeti la prova"],
@@ -224,266 +206,222 @@ const standard = {
     ["test", "Riprova lo stacco"],
   ],
 };
-function controlButton(host, command, label, style, p, s) {
+function controlButton(host, command, label, style) {
   const b = document.createElement("button");
   b.className = "button " + style;
   const glyph = {
-    start: "play",
-    full: "list",
-    recover: "play",
-    restart: "reset",
-    point: "target",
-    return: "play",
-    black: "shield",
-    courtesy: "image",
-    undo: "reset",
-    seek: "target",
-    mute: latest.live.Sound.Mute ? "mute" : "volume",
-    volume: "volume",
-    relink: "folder",
-    "discard-recovery": "trash",
-    test: "test",
-    break: "break",
-    closing: "next",
-    resume: "play",
-    next: s.Phase === "outro" && s.SegmentIndex === p.LeadOut?.length - 1 ? "check" : "next",
-    shorten: "minus",
-    extend: "plus",
-    back10: "rewind",
-    forward10: "forward",
-    play: "play",
-    pause: "pause",
-    stop: "trash",
+    start: "play", full: "list", recover: "play", restart: "reset",
+    point: "target", relink: "folder", "discard-recovery": "trash", test: "test",
   }[command];
   b.innerHTML = icon(glyph);
-  if (command === "pause") {
-    b.setAttribute("aria-label", label);
-    b.title = label;
-  } else {
-    b.append(document.createTextNode(label));
-  }
-  b.disabled = busy;
+  b.append(document.createTextNode(label));
   b.dataset.command = command;
-  b.onclick = async () => {
-    if (suspended()) return;
-    const l = latest.live,
-      saved = latest.interrupted;
-    const title = l.appearance.Room + " · " + (saved?.Project.Name || p.Name);
-    const extra = saved ? { RecoveryID: saved.SessionID } : {};
-    let cmd = command;
+  b.onclick = () => issue(b, command);
+  host.append(b);
+}
+async function issue(b, command, target) {
+  if (suspended() || b.disabled) return;
+  const l = latest.live, p = l.project, s = l.state,
+    saved = latest.interrupted;
+  const title = l.appearance.Room + " · " + (saved?.Project.Name || p.Name);
+  const extra = saved ? { RecoveryID: saved.SessionID } : {};
+  let cmd = command;
+  if (
+    cmd === "break" &&
+    !(await confirmAction(
+      p.BreakMode === "manual"
+        ? "Iniziare l’intervallo?"
+        : "Anticipare l’intervallo?",
+      title + " · Il film riprenderà dal punto in cui lo fermi.",
+      "Inizia intervallo",
+      "break",
+    ))
+  )
+    return;
+  if (cmd === "full") {
+    const sum = (xs = []) =>
+      xs.reduce(
+        (a, x) =>
+          a +
+          (x.Kind === "video"
+            ? Math.min(x.Seconds || 3, x.NaturalSeconds || 3, 3)
+            : 2),
+        0,
+      );
+    const seconds =
+      sum(p.LeadIn || []) + sum(p.LeadOut || []) +
+      10 +
+      (p.BreakMode === "none"
+        ? 0
+        : p.Sequence
+          ? sum(p.Sequence)
+          : 4 + (p.Loop ? 3 : 0));
     if (
-      cmd === "break" &&
       !(await confirmAction(
-        p.BreakMode === "manual"
-          ? "Iniziare l’intervallo?"
-          : "Anticipare l’intervallo?",
-        title + " · Il film riprenderà dal punto in cui lo fermi.",
-        "Inizia intervallo",
-        "break",
-      ))
-    )
-      return;
-    if (cmd === "full") {
-      const sum = (xs = []) =>
-        xs.reduce(
-          (a, x) =>
-            a +
-            (x.Kind === "video"
-              ? Math.min(x.Seconds || 3, x.NaturalSeconds || 3, 3)
-              : 2),
-          0,
-        );
-      const seconds =
-        sum(p.LeadIn || []) + sum(p.LeadOut || []) +
-        10 +
-        (p.BreakMode === "none"
-          ? 0
-          : p.Sequence
-            ? sum(p.Sequence)
-            : 4 + (p.Loop ? 3 : 0));
-      if (
-        !(await confirmAction(
-          "Prova completa",
-          title +
-            " · Circa " +
-            duration(seconds) +
-            " su " +
-            (l.Destination || "schermo di sala") +
-            ". Ogni contenuto sarà abbreviato e il film si fermerà da solo.",
-          "Avvia prova",
-          "test",
-        ))
-      )
-        return;
-    }
-    if (
-      cmd === "discard-recovery" &&
-      !(await confirmAction(
-        "Abbandonare il recupero?",
+        "Prova completa",
         title +
-          " · Il punto salvato a " +
-          precise(saved.PositionMS) +
-          " verrà eliminato. La proiezione e i file resteranno in archivio.",
-        "Abbandona recupero",
-        "trash",
-        { cancelLabel: "Annulla" },
+          " · Circa " +
+          duration(seconds) +
+          " su " +
+          (l.Destination || "schermo di sala") +
+          ". Ogni contenuto sarà abbreviato e il film si fermerà da solo.",
+        "Avvia prova",
+        "test",
       ))
     )
       return;
-    if (cmd === "relink") {
-      const f = await pickFile("video", "Ricollega il film interrotto");
-      if (!f) return;
-      extra.Relink = f.Path;
-      cmd = "recover";
-    }
-    if (cmd === "point" || cmd === "seek") {
-      const ms = await point(cmd === "point" ? saved.PositionMS : l.PositionMS);
-      if (ms == null) return;
-      extra.TargetMS = ms;
-      if (
-        (cmd === "seek" &&
-          s.Phase === "first" &&
-          timedBreak(p) &&
-          ms >= cutMS(p)) ||
-        (cmd === "point" &&
-          !saved.Taken &&
-          timedBreak(saved.Project) &&
-          ms >= cutMS(saved.Project))
-      ) {
-        const take = await confirmAction(
-          "Oltre lo stacco programmato",
-          title +
-            " · Vuoi mostrare la pausa e poi riprendere da " +
-            precise(ms) +
-            "?",
-          "Mostra intervallo",
-          "break",
-          { cancelLabel: "Vai alla scelta del salto" },
-        );
-        extra.Cross = take ? "break" : "skip";
-      }
-      if (
-        !(await confirmAction(
-          "Andare a " + precise(ms) + "?",
-          title +
-            (extra.Cross === "skip" ? " · L’intervallo verrà saltato." : ""),
-          "Conferma punto",
-          "target",
-        ))
-      )
-        return;
-    }
+  }
+  if (
+    cmd === "discard-recovery" &&
+    !(await confirmAction(
+      "Abbandonare il recupero?",
+      title +
+        " · Il punto salvato a " +
+        precise(saved.PositionMS) +
+        " verrà eliminato. La proiezione e i file resteranno in archivio.",
+      "Abbandona recupero",
+      "trash",
+      { cancelLabel: "Annulla" },
+    ))
+  )
+    return;
+  if (cmd === "relink") {
+    const f = await pickFile("video", "Ricollega il film interrotto");
+    if (!f) return;
+    extra.Relink = f.Path;
+    cmd = "recover";
+  }
+  if (cmd === "forward10" && s.Phase === "first" && timedBreak(p) &&
+      l.PositionMS + 10000 >= cutMS(p)) {
+    target = Math.min(l.DurationMS - 1, l.PositionMS + 10000);
+    cmd = "seek";
+  }
+  if (cmd === "point" || cmd === "seek") {
+    const recovery = cmd === "point";
+    const ms = recovery ? await point(saved.PositionMS) : target;
+    if (!Number.isSafeInteger(ms) || ms < 0 || (!recovery && ms >= l.DurationMS)) return;
+    extra.TargetMS = ms;
+    const project = recovery ? saved.Project : p;
+    if ((recovery ? !saved.Taken : s.Phase === "first") &&
+        timedBreak(project) && ms >= cutMS(project)) {
+      const cross = await chooseCross(title, ms, cutMS(project));
+      if (!cross) return;
+      extra.Cross = cross;
+    } else if (recovery && !(await confirmAction(
+      "Andare a " + precise(ms) + "?", title, "Conferma punto", "target",
+    ))) return;
+  }
+  if (
+    cmd === "restart" &&
+    !(await confirmAction(
+      "Ricominciare da capo?",
+      title + " · Il punto salvato verrà sostituito.",
+      "Ricomincia",
+      "reset",
+    ))
+  )
+    return;
+  if (
+    cmd === "recover" &&
+    !(await confirmAction(
+      "Riprendere la proiezione?",
+      title +
+        " · " +
+        phases[saved.State.Phase] +
+        " · " +
+        precise(saved.PositionMS) +
+        (extra.Relink
+          ? " · Verifica il nuovo file " + baseName(extra.Relink)
+          : ""),
+      "Riprendi",
+      "play",
+    ))
+  )
+    return;
+  if (cmd === "return") {
+    extra.TargetMS = l.ReturnMS;
     if (
-      cmd === "restart" &&
       !(await confirmAction(
-        "Ricominciare da capo?",
-        title + " · Il punto salvato verrà sostituito.",
-        "Ricomincia",
-        "reset",
-      ))
-    )
-      return;
-    if (
-      cmd === "recover" &&
-      !(await confirmAction(
-        "Riprendere la proiezione?",
-        title +
-          " · " +
-          phases[saved.State.Phase] +
-          " · " +
-          precise(saved.PositionMS) +
-          (extra.Relink
-            ? " · Verifica il nuovo file " + baseName(extra.Relink)
-            : ""),
-        "Riprendi",
+        l.AfterFilm ? "Tornare ai contenuti finali?" : "Tornare al film?",
+        l.AfterFilm ? title + " · Il pubblico vedrà di nuovo la scaletta dopo il film."
+          : title + " · Ripresa a " + precise(extra.TargetMS) + ". Il pubblico vedrà di nuovo il film.",
+        l.AfterFilm ? "Torna alla scaletta" : "Torna al film",
         "play",
       ))
     )
       return;
-    if (cmd === "return") {
-      extra.TargetMS = l.ReturnMS;
-      if (
-        !(await confirmAction(
-          l.AfterFilm ? "Tornare ai contenuti finali?" : "Tornare al film?",
-          l.AfterFilm ? title + " · Il pubblico vedrà di nuovo la scaletta dopo il film."
-            : title + " · Ripresa a " + precise(extra.TargetMS) + ". Il pubblico vedrà di nuovo il film.",
-          l.AfterFilm ? "Torna alla scaletta" : "Torna al film",
-          "play",
-        ))
-      )
-        return;
-    }
-    if (cmd === "volume") extra.Volume = Number($("#live-volume").value);
+  }
+  if (cmd === "volume") extra.Volume = target;
 
-    const terminates = command === "stop" ||
-      (command === "next" && s.Phase === "outro" && s.SegmentIndex === p.LeadOut?.length - 1);
-    if (
-      terminates &&
-      !(await confirmAction(
-        s.Rehearsal ? "Terminare la prova?" : "Terminare la proiezione?",
-        l.appearance.Room +
-          " · «" +
-          p.Name +
-          "» si fermerà e lo schermo della sala tornerà al desktop. Al prossimo avvio il film ripartirà dall’inizio.",
-        s.Rehearsal ? "Termina prova" : "Termina proiezione",
-        "trash",
-        { cancelLabel: "Torna al telecomando" },
-      ))
-    )
-      return;
-    if (
-      suspended() ||
-      Date.now() - last > freshnessLimit ||
-      latest.live.Version !== l.Version
-    ) {
-      notice(
-        "Lo stato della sala è cambiato. Controlla prima di continuare.",
-        true,
-      );
+  const terminates = command === "stop" ||
+    (command === "next" && s.Phase === "outro" && s.SegmentIndex === p.LeadOut?.length - 1);
+  if (
+    terminates &&
+    !(await confirmAction(
+      s.Rehearsal ? "Terminare la prova?" : "Terminare la proiezione?",
+      l.appearance.Room +
+        " · «" +
+        p.Name +
+        "» si fermerà e lo schermo della sala tornerà al desktop. Al prossimo avvio il film ripartirà dall’inizio.",
+      s.Rehearsal ? "Termina prova" : "Termina proiezione",
+      "stop-square",
+      { cancelLabel: "Annulla" },
+    ))
+  )
+    return;
+  if (
+    suspended() ||
+    Date.now() - last > freshnessLimit ||
+    !sameTarget(l, latest.live)
+  ) {
+    notice(
+      "Lo stato della sala è cambiato. Controlla prima di continuare.",
+      true,
+    );
+    return;
+  }
+  const source = latest.live;
+  busy = true;
+  ending = terminates;
+  renderConnection();
+  notice("");
+  const preparing = ["start", "recover", "restart", "point", "test", "full"].includes(cmd);
+  const loading = setTimeout(() => {
+    $("#room-strip").setAttribute("aria-busy", "true");
+    if (preparing) $("#room-strip").classList.add("preparing");
+    b.setAttribute("aria-busy", "true");
+  }, preparing ? 150 : 350);
+  try {
+    const result = await api(room ? "rooms/" + room + "/control" : "control", {
+      ...commandFor(latest.live, cmd),
+      ...extra,
+    }, {signal: AbortSignal.timeout(60000)});
+    // Both endpoints acknowledge the actual post-command state. Invalidate
+    // older polls rather than waiting for another trip through the network.
+    const live = room ? result : result.live;
+    if (!acceptSnapshot(live, l)) await refresh();
+    else if (["seek","forward10","back10"].includes(cmd)) cabina.jumped(source, live);
+  } catch (e) {
+    if (cmd === "next" && e.report?.code === "step_advanced" &&
+        acceptSnapshot(e.report.live, l)) {
+      toast(e.message, {key:"advanced-step",type:"info",glyph:"next",timeout:2600});
       return;
     }
-    busy = true;
-    ending = terminates;
+    notice(
+      e.report
+        ? e.message
+        : "Esito da verificare. Controlla lo stato prima di riprovare.",
+      true,
+    );
+    await refresh();
+  } finally {
+    clearTimeout(loading);
+    b.removeAttribute("aria-busy");
+    $("#room-strip").removeAttribute("aria-busy");
+    $("#room-strip").classList.remove("preparing");
+    busy = ending = false;
     renderConnection();
-    notice("");
-    const preparing = ["start", "recover", "restart", "point", "test", "full"].includes(cmd);
-    const loading = setTimeout(() => {
-      $("#room-strip").setAttribute("aria-busy", "true");
-      if (preparing) $("#room-strip").classList.add("preparing");
-      b.setAttribute("aria-busy", "true");
-    }, preparing ? 150 : 350);
-    try {
-      const result = await api(room ? "rooms/" + room + "/control" : "control", {
-        ...commandFor(latest.live, cmd),
-        ...extra,
-      }, {signal: AbortSignal.timeout(60000)});
-      // Both endpoints acknowledge the actual post-command state. Invalidate
-      // older polls rather than waiting for another trip through the network.
-      const live = room ? result : result.live;
-      if (!acceptSnapshot(live, l)) await refresh();
-    } catch (e) {
-      if (cmd === "next" && e.report?.code === "step_advanced" &&
-          acceptSnapshot(e.report.live, l)) {
-        toast(e.message, {key:"advanced-step",type:"info",glyph:"next",timeout:2600});
-        return;
-      }
-      notice(
-        e.report
-          ? e.message
-          : "Esito da verificare. Controlla lo stato prima di riprovare.",
-        true,
-      );
-      await refresh();
-    } finally {
-      clearTimeout(loading);
-      b.removeAttribute("aria-busy");
-      $("#room-strip").removeAttribute("aria-busy");
-      $("#room-strip").classList.remove("preparing");
-      busy = ending = false;
-      renderConnection();
-    }
-  };
-  host.append(b);
+  }
 }
 function paint(data) {
   if (data.state.Error !== latest?.state.Error)
@@ -504,8 +442,7 @@ function paint(data) {
     key = s.Phase;
   document.body.classList.toggle("in-show", !!l.Protected);
   dockMenu();
-  const has = Boolean(p.Film),
-    film = ["first", "second"].includes(key);
+  const has = Boolean(p.Film);
   const items = key === "lead" ? p.LeadIn : key === "outro" ? p.LeadOut : p.Sequence;
   const item = items?.[s.SegmentIndex];
   const finalOutro = key === "outro" && s.SegmentIndex === items?.length - 1;
@@ -557,9 +494,6 @@ function paint(data) {
     error: "Proiezione ferma",
     segment: "Tempo dell’elemento rimasto",
   };
-  $("#film-position").textContent = film
-    ? "Posizione " + duration(s.Position)
-    : "";
   $("#timer-label").textContent =
     (key === "first" || key === "idle") && !timedBreak(p)
       ? key === "idle"
@@ -643,11 +577,11 @@ function paint(data) {
           ? (s.Minimum
               ? "Attendi prima di continuare."
               : key === "holding"
-                ? "Premi «Riprendi film» quando sei pronto."
+                ? "Premi «Riprendi» quando sei pronto."
                 : key === "lead" && s.SegmentIndex === p.LeadIn.length - 1
                   ? "Premi «Avvia il film ora» quando sei pronto."
                   : finalOutro ? "Premi «Concludi proiezione» quando sei pronto."
-                  : "Premi «Passa al successivo» quando sei pronto.") +
+                  : "Premi «Avanti» quando sei pronto.") +
             (key === "holding"
               ? " Ripresa da " + duration(s.Position) + "."
               : "")
@@ -664,17 +598,14 @@ function paint(data) {
   }
   $("#audio-track").textContent = [
     l.AudioName,
-    l.Sound.Mute ? "Audio disattivato" : "",
-    film
-      ? duration(s.Position) +
-        (l.DurationMS > 0
-          ? " / " + duration(Math.ceil(l.DurationMS / 1000))
-          : "")
-      : "",
+    l.SubtitleID > 0 ? "Sottotitoli #" + l.SubtitleID : "",
   ]
     .filter(Boolean)
     .join(" · ");
+  $("#audio-track").hidden = !l.Protected || !$("#audio-track").textContent;
+  cabina.update(l, !!room);
   const sig = JSON.stringify([
+    l.SessionID, l.RoomID, l.Protected,
     key,
     s.SegmentIndex,
     s.Paused,
@@ -689,39 +620,12 @@ function paint(data) {
   ]);
   if (previous === sig) return;
   previous = sig;
-  const retry = $("#retry-action"),
-    advanced = $("#advanced"),
-    controls = $("#commands"),
-    transport = $("#transport"),
-    stop = $("#stop-control");
-  if (phaseBefore !== key) advanced.open = false;
-  phaseBefore = key;
-  advanced.hidden = !l.Protected;
-  $("#film-controls").hidden = !film;
-  $("#transport-hint").textContent =
-    key === "first"
-      ? timedBreak(p)
-        ? "Oltre lo stacco puoi scegliere se fare l’intervallo."
-        : "Inserisci il tempo esatto in cui riposizionare il film."
-      : "Puoi rivedere una scena della seconda parte o tornare più indietro. L’intervallo è già trascorso.";
-  for (const host of [
-    controls,
-    transport,
-    stop,
-    retry,
-    $("#quick #sound-bar"),
-    $("#jump"),
-    $("#shield"),
-    $("#full-action"),
-    $("#recovery"),
-    $("#next-media"),
-  ])
+  const controls = $("#commands");
+  for (const host of [controls, $("#retry-action"), $("#full-action"), $("#recovery"), $("#next-media")])
     host.replaceChildren();
   const add = (id, c, label, style = "subtle") =>
-    controlButton($(id), c, label, style, p, s);
+    controlButton($(id), c, label, style);
   $("#recovery").hidden = !saved || active(s);
-  $("#quick").hidden = !l.Protected || !!l.Mask;
-  transport.hidden = !film;
   const next = ["lead", "segment", "outro"].includes(key)
     ? items?.[s.SegmentIndex + 1]
     : key === "second" || (key === "first" && p.BreakMode === "none")
@@ -785,90 +689,11 @@ function paint(data) {
   } else if (!has)
     controls.innerHTML =
       '<a class="button light" href="/prepara/film"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#film"></use></svg>Prepara proiezione</a>';
-  else {
-    if (!l.Protected) add("#full-action", "full", "Prova completa");
-    if (l.Mask) add("#commands", "return", l.AfterFilm ? "Torna alla scaletta" : "Torna al film", "primary");
-    else
-      for (const [i, [cmd, label]] of (standard[key] || []).entries()) {
-        if (
-          (cmd === "test" && !timedBreak(p)) ||
-          (cmd === "break" && p.BreakMode === "none")
-        )
-          continue;
-
-        if (s.Paused && cmd === "break") continue;
-        if ((s.Manual || s.Once) && (cmd === "extend" || cmd === "shorten"))
-          continue;
-        const last =
-          key === "segment" && s.SegmentIndex === p.Sequence.length - 1;
-        controlButton(
-          cmd === "test" ? retry : controls,
-          cmd,
-          s.Once && cmd === "next"
-            ? "Conto alla rovescia in corso"
-            : finalOutro && cmd === "next" ? "Concludi proiezione"
-            : last && cmd === "next"
-              ? p.AutoResume
-                ? "Riprendi film ora"
-                : "Passa all’attesa"
-              : key === "lead" && s.SegmentIndex === p.LeadIn.length - 1
-                ? "Avvia il film ora"
-                : cmd === "break" && p.BreakMode === "manual"
-                  ? "Inizia intervallo"
-                  : label,
-          cmd !== "test" && i === 0 ? "primary" : "subtle",
-          p,
-          s,
-        );
-      }
-    if (film)
-      for (const [cmd, label] of [
-        ["back10", "−10 s"],
-        s.Paused ? ["play", "Continua film"] : ["pause", "Metti in pausa"],
-        ["forward10", "+10 s"],
-      ])
-        controlButton(
-          transport,
-          cmd,
-          label,
-          cmd === "pause" || cmd === "play" ? "primary" : "",
-          p,
-          s,
-        );
-    if (l.Protected) {
-      if (l.Early && !film && !l.Mask)
-        add("#commands", "undo", "Annulla anticipo");
-      if (film) add("#jump", "seek", "Vai a un punto");
-      const shield = l.Mask ? "#commands" : "#shield";
-      if (l.Mask !== "black") add(shield, "black", "Oscura");
-      if (l.Mask !== "courtesy" && l.Sound.Courtesy?.trim())
-        add(shield, "courtesy", "Mostra messaggio");
-      add("#sound-bar", "mute", l.Sound.Mute ? "Riattiva" : "Muto");
-      const slider = document.createElement("input");
-      slider.type = "range";
-      slider.min = 0;
-      slider.max = 100;
-      slider.id = "live-volume";
-      slider.value = l.Sound.Volume;
-      slider.setAttribute("aria-label", "Volume del lettore");
-      $("#sound-bar").append(slider);
-      add("#sound-bar", "volume", l.Sound.Volume + "%");
-      const apply = $("[data-command=volume]");
-      slider.oninput = () => {
-        slider.style.setProperty("--volume", slider.value + "%");
-        apply.lastChild.textContent = slider.value + "%";
-      };
-      slider.oninput();
-      slider.onchange = () => apply.click();
-
-      if (!finalOutro || s.Minimum || s.Once || l.Mask) controlButton(
-        stop,
-        "stop",
-        s.Rehearsal ? "Termina prova" : "Termina proiezione",
-        "danger-quiet",
-        p,
-        s,
-      );
+  else if (!l.Protected) {
+    add("#full-action", "full", "Prova completa");
+    for (const [cmd,label] of standard[key] || []) {
+      if (cmd === "test" && timedBreak(p)) add("#retry-action", cmd, label);
+      if (cmd === "start") add("#commands", cmd, label, "primary");
     }
   }
   controls.classList.toggle(

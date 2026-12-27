@@ -34,6 +34,7 @@ type Snapshot struct {
 	PositionMS, DurationMS, ResumeMS, Elapsed, UntilCut int
 	End, Mask, Warning, Probe, AudioName                string
 	Early, Full, Protected, AfterFilm                   bool
+	Reel                                                bool `json:",omitempty"`
 	Finishing                                           bool `json:",omitempty"`
 	Sound                                               SoundSettings
 	Project                                             Project    `json:"project"`
@@ -63,6 +64,7 @@ func (app *App) snapshot() Snapshot {
 	}
 	if app.active != nil {
 		s.SessionID = app.active.SessionID
+		s.Reel = len(app.liveReel) > 0
 		s.Revision = app.active.Revision
 		s.Sound = app.active.Sound
 	}
@@ -321,7 +323,7 @@ func (app *App) execute(ctx context.Context, c Command) (s Snapshot, err error) 
 				app.taken = true
 				app.state.Phase = "second"
 			case "break":
-				err = app.beginBreak(ms)
+				err = app.breakAt(ms, ms)
 				if err != nil {
 					app.fail(err)
 				}
@@ -428,12 +430,17 @@ func (app *App) start(ctx context.Context, c Command) error {
 	if restore {
 		plan, startMS = recoveryPlan(p, old, c)
 	}
+	if app.reelJob != nil {
+		app.reelJob.cancel()
+		app.reelJob = nil
+	}
 	app.starting = true
 	defer func() { app.starting = false }()
 	v := app.version
 	catalog := app.catalog()
 	app.Unlock()
 	report := catalog.inspectAt(ctx, plan, screen, out, false, startMS)
+	reel := app.cachedReel(reelKey(report.filmPath, report.Film))
 	app.Lock()
 	if report.Error != "" {
 		return errors.New(report.Error)
@@ -461,6 +468,7 @@ func (app *App) start(ctx context.Context, c Command) error {
 		return err
 	}
 	app.vlc = player
+	app.liveReel = reel
 	app.duration = report.Millis
 	app.full = c.Command == "full"
 	app.previous = app.state
@@ -494,7 +502,7 @@ func (app *App) start(ctx context.Context, c Command) error {
 			err = errors.New("Il punto salvato supera la durata. Scegli un altro punto.")
 		} else {
 			if c.Command == "point" && !old.Taken && p.programmed() && saved.PositionMS >= p.cutMS() && c.Cross == "break" {
-				err = app.beginBreak(saved.PositionMS)
+				err = app.breakAt(saved.PositionMS, saved.PositionMS)
 			} else {
 				err = app.restore(saved)
 			}
