@@ -137,7 +137,6 @@ export function createToasts(icon) {
       "root-path":"Inserisci il percorso della cartella.",
       "card-title":"Inserisci il titolo del cartello.",
       "model-name":"Dai un nome al modello.",
-      courtesy:"Inserisci il messaggio da mostrare al pubblico.",
     };
     let message = prompts[field.id] || "Completa questo campo per continuare.";
     if (field.type === "number") {

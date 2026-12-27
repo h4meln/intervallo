@@ -27,6 +27,7 @@ def api(route,data=None):
 child,url=launch()
 try:
     state=api("status")
+    assert state["live"]["Sound"]["Courtesy"]==""
     for key,value in project.items():assert state["project"][key]==value
     assert state["project"]["ID"] and len(api("studio/library"))==2
     assert json.loads((directory/"progetto.json.pre-0.11").read_text(encoding="utf-8"))==source
@@ -48,5 +49,15 @@ try:
     assert restored["recovery"] and restored["appearance"]["Room"]=="Sala di ripresa" and restored["appearance"]["RoomIcon"]=="fiocco"
     assert restored["project"]["Film"]==project["Film"]
     print("Configurazione V2, lettura cartelle, verifica media e recupero dopo scrittura interrotta OK")
+    output=api("sound")["output"]
+    api("sound",dict(Action="save",Output=dict(output,Courtesy="Grazie",UseCourtesy=True)))
+    api("sound",dict(Action="save",Output=dict(output,Courtesy="",UseCourtesy=True)))
+finally:
+    child.terminate();child.wait()
+child,url=launch()
+try:
+    output=api("sound")["output"]
+    assert output["Courtesy"]=="" and not output["UseCourtesy"]
+    print("Messaggio vuoto conservato dopo il riavvio OK")
 finally:
     child.terminate();child.wait()

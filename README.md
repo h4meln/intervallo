@@ -2,7 +2,7 @@
 
 Regia di proiezione per Windows x64. Il computer di sala riproduce il film con LibVLC e ospita le pagine usate dagli operatori sulla rete locale.
 
-**Versione 0.13.2** · Installa la stessa versione su tutti i PC di sala prima di usare le regole per singolo elemento. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
+**Versione 0.13.3** · Installa la stessa versione su tutti i PC di sala prima di usare le regole per singolo elemento. Puoi riutilizzare la [scheda della prova in sala](PROVA-IN-SALA.md) della serie precedente.
 
 ## Prima prova
 
@@ -52,7 +52,9 @@ In **Prima del film** e nella **Scaletta della pausa** usa **Aggiungi contenuto*
 
 Le scalette precedenti conservano la regola di ripresa sull’ultimo elemento. Gli altri contenuti rimangono a tempo finché non cambi la modalità.
 
-Nel **Telecomando** trovi pausa, continua, salti di dieci secondi, muto e volume. I salti brevi nella prima parte si fermano al limite dello stacco. In **Controlli avanzati** puoi scegliere un tempo preciso, decidere se mantenere l’intervallo oltre lo stacco, oscurare la sala, mostrare il cartello di cortesia o terminare la proiezione.
+Nel **Telecomando** trovi pausa, continua, salti di dieci secondi, muto e volume. I salti brevi nella prima parte si fermano al limite dello stacco. In **Controlli avanzati** puoi scegliere un tempo preciso, decidere se mantenere l’intervallo oltre lo stacco, oscurare la sala o terminare la proiezione.
+
+**Oscura** (F10) mostra sempre uno schermo nero. In **Postazione → Schermo di cortesia**, lascia vuoto **Messaggio in sala** per mantenere il nero anche in caso di errore. È l’impostazione predefinita. Se salvi un testo, nel telecomando compare **Mostra messaggio**. La scritta appare bianca e centrata sul nero. Puoi attivarla anche in caso di errore con l’apposito interruttore.
 
 ## Impostazioni di proiezione
 

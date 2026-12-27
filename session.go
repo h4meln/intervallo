@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -81,7 +82,7 @@ func (app *App) initializeRoom() error {
 			}
 		}
 		app.config.RoomID = token(16)
-		app.config.Output = SoundSettings{Volume: 80, Courtesy: "La proiezione riprenderà tra poco"}
+		app.config.Output = SoundSettings{Volume: 80}
 		warning := app.recovery
 		if err := app.save(app.config); err != nil {
 			return err
@@ -349,8 +350,18 @@ func (app *App) protect(kind string) {
 	if app.mask == "" && app.state.Phase != "error" {
 		app.checkpoint()
 	}
-	app.mask = kind
-	app.vlc.cover(kind == "courtesy")
+	app.showProtection(kind == "courtesy")
+}
+func (app *App) showProtection(withMessage bool) {
+	message := ""
+	if withMessage {
+		message = strings.TrimSpace(app.vlc.sound.Courtesy)
+	}
+	app.mask = "black"
+	if message != "" {
+		app.mask = "courtesy"
+	}
+	app.vlc.cover(message)
 }
 func (app *App) fail(err error) {
 	if app.full {
@@ -368,11 +379,7 @@ func (app *App) fail(err error) {
 			s.RemainingMS = 0
 			app.active = &s
 		}
-		app.mask = "black"
-		if app.config.Output.UseCourtesy {
-			app.mask = "courtesy"
-		}
-		app.vlc.cover(app.mask == "courtesy")
+		app.showProtection(app.vlc.sound.UseCourtesy)
 	} else {
 		app.closePlayer()
 		app.mask = ""

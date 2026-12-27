@@ -296,9 +296,13 @@ func (app *App) assetsAPI(w http.ResponseWriter, r *http.Request, local bool) {
 			return
 		}
 		o := in.Output
-		if o.Volume < 0 || o.Volume > 100 || len([]rune(o.Courtesy)) > 160 || strings.ContainsRune(o.Courtesy, 0) || strings.TrimSpace(o.Courtesy) == "" || o.Device != "" && !slices.ContainsFunc(audioDevices(), func(d AudioDevice) bool { return o.Device == d.ID }) {
+		if o.Volume < 0 || o.Volume > 100 || len([]rune(o.Courtesy)) > 160 || strings.ContainsRune(o.Courtesy, 0) || o.Device != "" && !slices.ContainsFunc(audioDevices(), func(d AudioDevice) bool { return o.Device == d.ID }) {
 			reject(w, 400, errors.New("Controlla uscita, volume e messaggio."))
 			return
+		}
+		o.Courtesy = strings.TrimSpace(o.Courtesy)
+		if o.Courtesy == "" {
+			o.UseCourtesy = false
 		}
 		app.Lock()
 		defer app.Unlock()
@@ -314,6 +318,7 @@ func (app *App) assetsAPI(w http.ResponseWriter, r *http.Request, local bool) {
 		} else {
 			next := app.config
 			next.Output = o
+			next.CourtesySet = true
 			if err := app.save(next); err != nil {
 				reject(w, 500, err)
 				return

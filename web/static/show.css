@@ -1475,14 +1475,12 @@ body[data-view="live"] #counter {
   width: 100%;
   aspect-ratio: 16/9;
   margin: 14px 0;
-  background: #111d19;
-  color: #fff4e6;
+  background: #000;
+  color: #fff;
   overflow: hidden;
   border-radius: 12px;
 }
 #courtesy-preview span {
-  display: grid;
-  justify-items: center;
   width: 78%;
   font:
     400 var(--size, 4.4cqi) / 1.18 Georgia,
@@ -1490,33 +1488,7 @@ body[data-view="live"] #counter {
   overflow-wrap: anywhere;
   text-align: center;
 }
-#courtesy-preview span:before {
-  content: "";
-  width: 22cqi;
-  height: 2.6cqi;
-  margin-bottom: 4cqi;
-  background:
-    linear-gradient(
-      to right,
-      transparent 47%,
-      #ebc38d 47% 49%,
-      transparent 49% 51%,
-      #ebc38d 51% 53%,
-      transparent 53%
-    ),
-    linear-gradient(to right, #957b53 41%, transparent 41% 59%, #957b53 59%)
-      center/100% 1px no-repeat;
-}
-#courtesy-preview span:after {
-  content: "";
-  width: 4.7cqi;
-  height: 1px;
-  margin-top: 4cqi;
-  background: #ebc38d;
-}
-#courtesy-preview.blank {
-  background: #000;
-}
-#courtesy-preview.blank span {
-  display: none;
+#courtesy-hint {
+  display: block;
+  margin-top: 6px;
 }

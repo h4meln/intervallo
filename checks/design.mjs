@@ -124,22 +124,48 @@ export async function checkDesign({
   }
   await go("/postazione");
   await wait("!document.querySelector('#sound-config').hidden");
-  await checkSwitch("on-fail");
-  await wait(
-    "document.querySelector('#courtesy-preview span').textContent===document.querySelector('#courtesy').value",
-  );
+  const checkCourtesy = async text => {
+    await wait(`document.querySelector("#courtesy").value===${JSON.stringify(text)}
+      && document.querySelector("#courtesy-preview span").textContent===${JSON.stringify(text)}
+      && document.querySelector("#on-fail").disabled===${!text}`);
+    assert.ok((await run(`(() => {
+      const box = document.querySelector("#courtesy-preview"), line = box.querySelector("span");
+      return !document.querySelector("#courtesy").required
+        && getComputedStyle(box).backgroundColor==="rgb(0, 0, 0)"
+        && getComputedStyle(line).color==="rgb(255, 255, 255)"
+        && ["::before","::after"].every(p => getComputedStyle(line,p).content==="none");
+    })()`)).value, "Courtesy screen must show only white text on black");
+  };
+  await checkCourtesy("");
+  await see("#courtesy-preview");
+  await screen("courtesy-empty-mobile");
   await run(
     "document.querySelector('#courtesy').value='Grazie per la pazienza';document.querySelector('#courtesy').dispatchEvent(new Event('input',{bubbles:true}))",
   );
-  await wait(
-    "document.querySelector('#courtesy-preview span').textContent==='Grazie per la pazienza'",
-  );
+  await checkCourtesy("Grazie per la pazienza");
+  await checkSwitch("on-fail");
   await see("#sound-config");
   await fit();
   await screen("design-audio-mobile");
   await size(1440, 970);
   await see("#sound-config");
   await screen("design-audio");
+  await click("#on-fail");
+  await click("#save-sound");
+  await wait("document.querySelector('.toast[data-type=success]')?.textContent.includes('salvate')");
+  await go("/postazione");
+  await wait("!document.querySelector('#sound-config').hidden");
+  await checkCourtesy("Grazie per la pazienza");
+  assert.equal((await run("document.querySelector('#on-fail').checked")).value,true);
+  await run("document.querySelector('#courtesy').value='';document.querySelector('#courtesy').dispatchEvent(new Event('input',{bubbles:true}))");
+  await click("#save-sound");
+  await wait("document.querySelector('.toast[data-type=success]')?.textContent.includes('salvate')");
+  await go("/postazione");
+  await wait("!document.querySelector('#sound-config').hidden");
+  await checkCourtesy("");
+  assert.equal((await run("document.querySelector('#on-fail').checked")).value,false);
+  await see("#sound-config");
+  await screen("courtesy-empty");
   await run(
     'fetch("/api/studio/demo",{method:"POST",headers:{"X-Intervallo":"1","Content-Type":"application/json"},body:"{}"}).then(r=>r.json())',
   );

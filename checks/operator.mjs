@@ -29,6 +29,7 @@ function simulateRooms() {
   window.recovery = false;
   const orig = window.fetch;
   function show(d, id, Room, Name, UntilCut) {
+    d.Sound.Courtesy = window.courtesy || "";
     Object.assign(d.appearance, { Room });
     Object.assign(d.project, { Name, Cut: 300 });
     Object.assign(d.state, { Phase: "first", Position: 300 - UntilCut });
@@ -165,6 +166,11 @@ export async function checkOperator({
     "document.querySelector('#live-sounds').checked && document.querySelector('#other-rooms').hidden",
   );
   assert.equal((await run("window.beeps")).value, 0);
+  await wait("!!document.querySelector('[data-command=black]') && !document.querySelector('[data-command=courtesy]')");
+  await run("window.courtesy='Grazie per la pazienza'");
+  await wait("document.querySelector('[data-command=courtesy]')?.textContent==='Mostra messaggio'");
+  await run("window.courtesy=''");
+  await wait("!document.querySelector('[data-command=courtesy]')");
   await run("window.seconds=60");
   const alert = "document.querySelector('#other-rooms a')";
   await wait(

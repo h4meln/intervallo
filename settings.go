@@ -20,6 +20,11 @@ func readConfig(name string) (Config, error) {
 		return c, errors.New("il documento non contiene un progetto")
 	}
 	c.Appearance.Widgets = defaultAppearance().Widgets
+	// Older rooms always had a message, even when the operator never set one.
+	// Keep custom text, explicit error screens and any choice saved since 0.13.3.
+	if !c.CourtesySet && !c.Output.UseCourtesy && c.Output.Courtesy == "La proiezione riprenderà tra poco" {
+		c.Output.Courtesy = ""
+	}
 	// Before 0.8 the room shared one cover across all saved shows.
 	if cover := c.Appearance.Cover; cover != "" {
 		if c.Project.Film != "" && c.Project.Cover == "" {

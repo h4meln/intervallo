@@ -74,10 +74,10 @@ export async function checkToasts({go, run, wait, click, pause, screen, viewport
   await go("/postazione");
   await wait("document.querySelector('#engine-card')?.dataset.status==='ready'");
   await run("window.scrollTo(0,document.documentElement.scrollHeight)");
-  await fill("#courtesy","");
+  await fill("#reference input","101");
   await click("#save-sound");
-  await tip("Inserisci il messaggio");
-  await fill("#courtesy","Tra poco si riparte");
+  await tip("Volume di riferimento");
+  await fill("#reference input","80");
   await noTip();
   await click("#save-sound");
   await tip("Impostazioni della sala salvate.");

@@ -47,6 +47,7 @@ type Config struct {
 	Included      []string              `json:",omitempty"`
 	RoomID        string
 	Output        SoundSettings
+	CourtesySet   bool              `json:",omitempty"`
 	Templates     []Template        `json:",omitempty"`
 	Hidden        map[string]bool   `json:",omitempty"`
 	DeviceNames   map[string]string `json:",omitempty"`

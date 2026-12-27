@@ -204,7 +204,10 @@ def capture_protection(hwnd, name):
         assert not any(rgb), ("black", min(rgb),max(rgb))
         print(f"Nero RGB 0,0,0 su tutti i {w*h} pixel.",flush=True)
     else:
-        assert max(rgb)>225 and min(rgb)<40
+        assert max(rgb)>225
+        # A short message must be the only non-black area.
+        margin=(h//2-min(h,w*9//16)//12)*w*3
+        assert not any(rgb[:margin]) and not any(rgb[-margin:]), "Unexpected courtesy decorations"
         def chunk(key,payload):
             return struct.pack(">I",len(payload))+key+payload+struct.pack(">I",zlib.crc32(key+payload))
         rows=b"".join(b"\0"+rgb[i:i+w*3] for i in range(0,len(rgb),w*3))
@@ -213,15 +216,21 @@ def capture_protection(hwnd, name):
         print(dest,flush=True)
 
 def check_protection():
-    control("test")
-    wait("first")
-    for mode in ["black","courtesy","black-again"]:
-        control(mode.split("-")[0])
-        time.sleep(.45)
-        check_projection_window(child.pid,capture=mode)
-    control("return")
-    wait("first")
-    control("stop")
+    output=api("sound")["output"]
+    assert not output["Courtesy"] and not output["UseCourtesy"]
+    for text in ["","Grazie per la pazienza"]:
+        api("sound",dict(Action="save",Output=dict(output,Courtesy=text,Volume=0)))
+        control("test")
+        wait("first")
+        for mode in ["black","courtesy","black-again"]:
+            control(mode.split("-")[0])
+            expected="courtesy" if mode=="courtesy" and text else "black"
+            assert api("status")["live"]["Mask"]==expected
+            time.sleep(.45)
+            check_projection_window(child.pid,capture=expected)
+        control("return")
+        wait("first")
+        control("stop")
 
 def check_steps():
     global child,url

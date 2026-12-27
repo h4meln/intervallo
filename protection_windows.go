@@ -75,15 +75,9 @@ func paintProtection(hwnd, dc uintptr) {
 func drawCourtesy(dc uintptr, area displayRect, message string) {
 	w, h := area.Right, area.Bottom
 	unit := min(h, w*9/16)
-	cx, cy := w/2, h/2
-	// BGR values. A quiet cinema title card with a brass pause mark.
-	const gold = 0x8dc3eb
-	paintLoadingRect(dc, area, 0x191d11)
-	bar := func(x, y, width, height int32, colour uintptr) {
-		paintLoadingRect(dc, displayRect{Left: x, Top: y, Right: x + width, Bottom: y + height}, colour)
-	}
+	paintLoadingRect(dc, area, 0)
 	loadingGDI.NewProc("SetBkMode").Call(dc, 1)
-	loadingGDI.NewProc("SetTextColor").Call(dc, 0xe6f4ff)
+	loadingGDI.NewProc("SetTextColor").Call(dc, 0xffffff)
 	words := strings.Fields(message)
 	// Allow wrapping a long address or other uninterrupted string.
 	for i, word := range words {
@@ -107,17 +101,9 @@ func drawCourtesy(dc uintptr, area displayRect, message string) {
 		height := rect.Bottom
 		fits := height < h*55/100 && rect.Right <= w-padding*2 || size <= 8
 		if fits {
-			top := cy - height/2 + unit/40
+			top := (h - height) / 2
 			rect = displayRect{Left: padding, Right: w - padding, Top: top, Bottom: h}
 			user32.NewProc("DrawTextW").Call(dc, uintptr(unsafe.Pointer(label)), ^uintptr(0), uintptr(unsafe.Pointer(&rect)), flags)
-			y := top - unit/10
-			thick := max(1, unit/500)
-			for _, offset := range []int32{-12, 5} {
-				bar(cx+offset*unit/1000, y-unit/42, max(1, unit*7/1000), unit/21, gold)
-			}
-			bar(cx-unit/5, y, unit/6, thick, 0x537b95)
-			bar(cx+unit/5-unit/6, y, unit/6, thick, 0x537b95)
-			bar(cx-unit/24, top+height+unit/13, unit/12, thick, gold)
 		}
 		loadingGDI.NewProc("SelectObject").Call(dc, prev)
 		loadingGDI.NewProc("DeleteObject").Call(font)

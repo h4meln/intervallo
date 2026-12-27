@@ -470,7 +470,7 @@ function paint(data) {
   $("#phase").textContent = l.Mask
     ? l.Mask === "black"
       ? "Schermo nero"
-      : "Cartello in sala"
+      : "Messaggio in sala"
     : !has
       ? "Nessuna proiezione"
       : s.Paused
@@ -623,6 +623,7 @@ function paint(data) {
     !!s.Minimum,
     l.Version,
     l.Mask,
+    !!l.Sound.Courtesy?.trim(),
     saved?.SessionID,
     data.revision,
   ]);
@@ -776,11 +777,10 @@ function paint(data) {
       if (l.Early && !film && !l.Mask)
         add("#commands", "undo", "Annulla anticipo");
       if (film) add("#jump", "seek", "Vai a un punto");
-      for (const [cmd, label] of [
-        ["black", "Oscura"],
-        ["courtesy", "Mostra cartello"],
-      ])
-        add(l.Mask ? "#commands" : "#shield", cmd, label);
+      const shield = l.Mask ? "#commands" : "#shield";
+      if (l.Mask !== "black") add(shield, "black", "Oscura");
+      if (l.Mask !== "courtesy" && l.Sound.Courtesy?.trim())
+        add(shield, "courtesy", "Mostra messaggio");
       add("#sound-bar", "mute", l.Sound.Mute ? "Riattiva" : "Muto");
       const slider = document.createElement("input");
       slider.type = "range";

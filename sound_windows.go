@@ -21,12 +21,8 @@ type Track struct {
 type AudioDevice struct{ ID, Name string }
 
 func (s *Screen) alive() bool { ok, _, _ := user32.NewProc("IsWindow").Call(s.window); return ok != 0 }
-func (p *Player) cover(card bool) {
+func (p *Player) cover(message string) {
 	s := p.screen
-	message := ""
-	if card {
-		message = p.sound.Courtesy
-	}
 	user32.NewProc("SetWindowTextW").Call(s.overlay, uintptr(unsafe.Pointer(wide(message))))
 	user32.NewProc("SetWindowPos").Call(s.overlay, 0, 0, 0, 0, 0, 0x53)
 	user32.NewProc("RedrawWindow").Call(s.overlay, 0, 0, 0x101) // invalidate and repaint synchronously

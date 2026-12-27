@@ -198,15 +198,15 @@ boot(async (data, access) => {
       ),
     );
     const message = $("#courtesy");
+    const onFail = $("#on-fail");
     message.value = output.Courtesy;
+    onFail.checked = output.UseCourtesy;
     function previewCourtesy() {
       const line = $("#courtesy-preview span");
       const text = message.value.trim().replace(/\s+/g, " ");
       line.textContent = text;
-      $("#courtesy-preview").classList.toggle("blank", !text);
-      message.setCustomValidity(
-        text ? "" : "Inserisci il messaggio da mostrare al pubblico.",
-      );
+      onFail.disabled = !text;
+      if (!text) onFail.checked = false;
       line.style.setProperty(
         "--size",
         text.length > 105 ? "3cqi" : text.length > 64 ? "3.7cqi" : "4.4cqi",
@@ -214,17 +214,16 @@ boot(async (data, access) => {
     }
     message.oninput = previewCourtesy;
     previewCourtesy();
-    $("#on-fail").checked = output.UseCourtesy;
     for (const b of [$("#tone"), $("#save-sound")])
       b.onclick = () =>
         action(b, async () => {
           const test = b.id === "tone";
-          if (!message.reportValidity()) return;
+          if (!$("#reference input").reportValidity()) return;
           const c = {
             ...output,
             Device: $("#output").value,
-            Courtesy: $("#courtesy").value,
-            UseCourtesy: $("#on-fail").checked,
+            Courtesy: message.value.trim(),
+            UseCourtesy: onFail.checked,
           };
           if (
             c.Device !== output.Device &&
@@ -237,7 +236,10 @@ boot(async (data, access) => {
           )
             return;
           await api("sound", { Output: c, Action: test ? "test" : "save" });
-          if (!test) Object.assign(output, c);
+          if (!test) {
+            Object.assign(output, c);
+            message.value = c.Courtesy;
+          }
           notice(
             test
               ? "Prova conclusa. Verifica di aver sentito il segnale."
